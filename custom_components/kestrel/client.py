@@ -9,6 +9,8 @@ from urllib.parse import quote
 import aiohttp
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import PEOPLE_MEDIA_KINDS
+
 
 class KestrelApiError(HomeAssistantError):
     """A safe, user-facing Kestrel API failure."""
@@ -42,6 +44,8 @@ class KestrelClient:
 
     def media_url(self, kind: str, media_id: str) -> str:
         """Return the plugin URL for one allow-listed media resource."""
+        if kind in PEOPLE_MEDIA_KINDS:
+            return f"{self.base_url}/people/media/{kind}/{quote(str(media_id), safe='')}"
         if kind not in {"snap", "crop", "clip", "audio", "species", "camera", "live"}:
             raise KestrelApiError("Unsupported media type")
         return f"{self.base_url}/media/{kind}/{quote(str(media_id), safe='')}"

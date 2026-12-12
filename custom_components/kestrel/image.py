@@ -39,6 +39,17 @@ async def async_setup_entry(
 
     entry.async_on_unload(coordinator.async_register_camera_callback(add_camera_images))
 
+    known_people: set[str] = set()
+
+    @callback
+    def add_people_images(cameras: list[dict[str, Any]]) -> None:
+        entities = [KestrelLatestPersonImage(hass, coordinator, camera) for camera in cameras if str(camera["key"]) not in known_people]
+        known_people.update(str(camera["key"]) for camera in cameras)
+        if entities:
+            async_add_entities(entities, update_before_add=True)
+
+    entry.async_on_unload(coordinator.async_register_people_callback(add_people_images))
+
 
 class KestrelLatestAnimalImage(CoordinatorEntity[KestrelCoordinator], ImageEntity):
     """The plugin's most recent animal snapshot for one camera."""
@@ -70,5 +81,34 @@ class KestrelLatestAnimalImage(CoordinatorEntity[KestrelCoordinator], ImageEntit
     async def async_image(self) -> bytes | None:
         try:
             return await self.coordinator.client.async_get_media_bytes("camera", self._camera_id + ".jpg")
+        except KestrelApiError:
+            return None
+
+
+class KestrelLatestPersonImage(CoordinatorEntity[KestrelCoordinator], ImageEntity):
+    """The plugin's most recent picture of a person at one camera."""
+
+    _attr_translation_key = "latest_person"
+    _attr_icon = "mdi:account-box"
+    _attr_has_entity_name = False
+
+    def __init__(self, hass: HomeAssistant, coordinator: KestrelCoordinator, camera: dict[str, Any]) -> None:
+        CoordinatorEntity.__init__(self, coordinator)
+        ImageEntity.__init__(self, hass)
+        self._camera_key = str(camera["key"])
+        self._camera_name = str(camera.get("name") or self._camera_key)
+        slug = camera_slug({"id": self._camera_key, "name": self._camera_name})
+        self._attr_unique_id = f"kestrel_{slug}_latest_person"
+        self._attr_suggested_object_id = self._attr_unique_id
+        self._attr_name = f"{self._camera_name} latest person"
+        self._attr_device_info = device_info(coordinator)
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    async def async_image(self) -> bytes | None:
+        try:
+            return await self.coordinator.client.async_get_media_bytes("person_camera", self._camera_key)
         except KestrelApiError:
             return None

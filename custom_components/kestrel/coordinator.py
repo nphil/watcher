@@ -26,9 +26,11 @@ from .const import (
     KNOWN_CAMERA_SLUGS,
     SIGNAL_EVENTS,
 )
+from .people_events import is_people_changed, person_visit_from_event
 
 _LOGGER = logging.getLogger(__name__)
 CameraCallback = Callable[[list[dict[str, Any]]], None]
+PeopleCameraCallback = Callable[[list[dict[str, Any]]], None]
 
 
 class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -56,6 +58,9 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._outage_logged = False
         self._camera_data: dict[str, dict[str, Any]] = {}
         self._camera_callbacks: set[CameraCallback] = set()
+        # The cameras People is switched on for (the plugin's own list, `people/cameras`), and who wants to hear when it changes.
+        self._people_cameras: dict[str, dict[str, Any]] = {}
+        self._people_callbacks: set[PeopleCameraCallback] = set()
         self._poll_task: asyncio.Task[None] | None = None
         self._species_map_task: asyncio.Task[None] | None = None
         self._poll_timeout = int(entry.options.get(CONF_POLL_TIMEOUT, DEFAULT_POLL_TIMEOUT))
@@ -144,6 +149,35 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return _remove
 
+    @callback
+    def async_register_people_callback(self, add_cameras: PeopleCameraCallback) -> Callable[[], None]:
+        """Register one platform's callback for the cameras People is on for, now and when that list changes."""
+        self._people_callbacks.add(add_cameras)
+        add_cameras(self._people_camera_list())
+
+        @callback
+        def _remove() -> None:
+            self._people_callbacks.discard(add_cameras)
+
+        return _remove
+
+    def _people_camera_list(self) -> list[dict[str, Any]]:
+        return [camera for camera in self._people_cameras.values() if camera.get("enabled") is True]
+
+    async def _async_refresh_people_cameras(self) -> None:
+        """Ask the plugin which cameras People runs on. A plugin without People, or one that is busy, just leaves the list as it was."""
+        try:
+            response = await self.client.async_request("GET", "people/cameras")
+        except KestrelApiError as err:
+            _LOGGER.debug("Kestrel People camera list unavailable: %s", err)
+            return
+        cameras = response.get("cameras") if isinstance(response, dict) else None
+        if not isinstance(cameras, list):
+            return
+        self._people_cameras = {str(camera["key"]): camera for camera in cameras if isinstance(camera, dict) and camera.get("key")}
+        for add_cameras in tuple(self._people_callbacks):
+            add_cameras(self._people_camera_list())
+
     def _replace_cameras(self, cameras: list[dict[str, Any]]) -> None:
         self._camera_data = {
             str(camera["id"]): camera for camera in cameras if camera.get("id") is not None
@@ -190,6 +224,7 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             await self.announced.async_save()
         self._announcements_ready = True
+        await self._async_refresh_people_cameras()
 
     async def _async_poll_events(self) -> None:
         """Long-poll until HA unloads the integration; reconnect without losing events."""
@@ -222,6 +257,7 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     retry_delay = 1
                     self._publish([], resync=True)
                     self._async_notify_camera_callbacks()
+                    await self._async_refresh_people_cameras()
                     continue
 
                 events = response.get("events", [])
@@ -234,6 +270,9 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     cameras = await self.client.async_get_cameras()
                     self._replace_cameras(cameras)
                     self._async_notify_camera_callbacks()
+
+                if any(is_people_changed(event) for event in events):
+                    await self._async_refresh_people_cameras()
 
                 self._seq = next_seq
                 self.connected = True
@@ -305,10 +344,10 @@ class KestrelCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
 
 def _new_visit_ids(events: list[Any]) -> list[str]:
-    """Ids of the visits that `visit_new` events in this batch announce."""
+    """Ids of the visits that `visit_new` and `person_visit_new` events in this batch announce."""
     ids: list[str] = []
     for event in events:
-        visit = new_visit_from_event(event) if isinstance(event, dict) else None
+        visit = (new_visit_from_event(event) or person_visit_from_event(event)) if isinstance(event, dict) else None
         identifier = visit_id(visit) if visit is not None else None
         if identifier is not None:
             ids.append(identifier)

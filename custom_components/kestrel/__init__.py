@@ -41,6 +41,7 @@ from .const import (
 )
 from .coordinator import KestrelCoordinator
 from .media import async_register_media_view
+from .people_api import async_setup_people_api
 from .recording_retention import GUARD_INTERVAL, async_guard
 from .reference_photos import ReferencePhotos
 from .reference_sounds import ReferenceSounds
@@ -57,6 +58,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     domain_data = hass.data.setdefault(DOMAIN, {})
     async_register_media_view(hass)
     async_setup_websocket_api(hass)
+    async_setup_people_api(hass)
     if not domain_data.get("frontend_registered"):
         frontend_dir = Path(__file__).parent / "frontend"
         await hass.http.async_register_static_paths(

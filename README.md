@@ -67,6 +67,46 @@ scroll, works from 320 px phones to wide screens, and stays light — one ~75 KB
 (gzipped) bundle, bounded storage, no polling. After Home Assistant restarts,
 open pictures and recordings come back by themselves, with no reload.
 
+## People (who is at the door)
+
+Kestrel can name the regular visitors at the cameras you switch it on for (Front Door and Back Door by default). It runs inside the Scrypted plugin, on the CPU only: no new container and no GPU memory. About 10-30 faces a day is the expected load.
+
+**How it works.** When Scrypted's NVR reports a `person`, Kestrel takes a few pictures of that visit (at most 8, 1.5 s apart), looks for a face in the person box (SCRFD, `det_10g`), straightens it to 112x112 using the five landmarks, and turns it into 512 numbers (ArcFace, `w600k_r50`; InsightFace `buffalo_l`). Those numbers are compared with the reference photos of each person you taught it.
+
+**When it names someone.** Only when all of this holds, otherwise the visit stays "unknown":
+- the mean of the best 3 similarities for that person is at least 0.275, and
+- it beats the second-best person by at least 0.05 (so a relative who looks alike is never guessed), and
+- the picture is in colour. Night-vision (greyscale) pictures are never named unless you switch on "name people at night" (default off; no model separates relatives reliably in infrared).
+
+One name per visit, by vote over the pictures. Names are never spread to new photos by themselves: only a photo you confirmed (or the seed import) becomes a reference.
+
+**Teaching it.** Panel > People > review: for a visit choose "This is <person>", "New person", "Not a face" or "Don't know". A face that is sharp and big enough becomes a confirmed reference photo; if it is not good enough you are told, and nothing is stored. After teaching, recent unnamed visits are re-checked. The People manager shows every reference photo of each person and lets you delete a photo, rename, merge two people, or delete a person.
+
+**Home Assistant.** Per People camera: `event.kestrel_<camera>_person` (types `known` / `unknown`; attributes `who`, `known`, `confidence`, `visit_id`, `camera`, `reason`, `notify`) and `image.kestrel_<camera>_latest_person`. Per camera you choose which visits set `notify` (Off / Known people / Unknown people / All; default **Off**). Websocket commands are `kestrel/people/*` (`people_api.py`).
+
+**Settings** (panel, People > Settings): which cameras, "name people at night", threshold, margin, alert choice per camera. Plugin setting `peopleDataDir` (empty = `<plugin data>/people`) holds `people.sqlite`, `people-models/` and clips.
+
+**Privacy.** Reference photos are small face crops, visits keep one picture per visit for 90 days, face crops for 30 days (crops of taught references are kept). Everything stays in the data folder on your machine; nothing is sent anywhere except the one-time model download.
+
+**Models and licence.** The model files are not in this repository: InsightFace's pretrained models are for non-commercial research use only. On first use the plugin downloads them into `<peopleDataDir>/people-models/` and checks the SHA-256 (`det_10g.onnx` `5838f7fe...5b91`, 16,923,827 bytes; `w600k_r50.onnx` `4c06341c...9e43`, 174,383,860 bytes); a file with the wrong checksum is refused. It runs on `onnxruntime-web` (WASM, CPU), an optional plugin dependency: the first start after the update needs the Scrypted server to run `npm install` for it `[INFERENCE: not verified inside a live Scrypted]`.
+
+**Measured** (on this repository's pipeline, not on a live system):
+- Parity with Python InsightFace on 160 real face crops: cosine min 0.981, 5th percentile 0.9954, median 0.99959 (same faces found, no extras).
+- Replay on a **rebuilt** labelled set (the original set was lost; labels are per photo-minute and I fixed 4 faces by eye), n = 149 faces, 36 visits, leave-one-visit-out, defaults, night gate on: **0 wrong names**. Isabel 83 named / 19 unnamed (visits 24/25), Isabel's Mom 15/1, Isabel's Dad 9/2, Jane 11/8 (visits 5/5), man in cap 0/1. These are face-region crops from stills, not full doorbell frames.
+- Speed on a busy server (load ~8-10, 4 WASM threads): about 0.5 s to find the face and 0.3 s to embed it, per face.
+
+**Deploying / seeding.** After installing the plugin the models download themselves. To enrol the first people run, from `scrypted-plugin/`: `node scripts/people-seed.mjs --dir <seed folder> --url <plugin address> --key <API key> [--dry-run]` (folder holds `seed.json` plus crops; it is safe to run twice).
+
+### Recorder independence / moving to Frigate
+
+People does not depend on Scrypted. `scrypted-plugin/src/people/*` imports no Scrypted SDK (a test enforces it) and talks to the recorder through one interface, `RecorderAdapter` in `people/types.ts`: `listCameras()`, `getFrame(cameraId, frameRef)`, `findClip(cameraId, visitId, startedAt, endedAt)` and optional `discardClip(path)`. Detections go in through `PeopleService.onDetection(...)`. Inference is a private ONNX runtime in Node, not a Scrypted device. Cameras have a stable key of our own (`front_door`) with a map from recorder ids (`camera_map`); the data folder is configurable.
+
+Scrypted-specific today: `scrypted-plugin/src/people-scrypted.ts` (the adapter: NVR detections, frames, clip cutting, HTTP serving), the small hook in `main.ts` (create/start/release, `people/*` routes, `peopleDataDir` setting) and the `person_*` event names in `store.ts`.
+
+A Frigate adapter must: subscribe to `frigate/events` (MQTT) and call `onDetection` for `person` events; fetch a picture from `/api/events/<id>/snapshot.jpg` or `/api/<camera>/latest.jpg`; return clips from `/api/<camera>/start/<t>/end/<t>/clip.mp4` or the export API; list cameras from `/api/config`.
+
+Frigate would change: it has end-of-event and track ids, so the idle-timeout that ends a visit could use them; and Frigate's own face recognition would make the matcher partly redundant (this one stays useful for the relative-safe margin rule and the teaching flow). Gaps: Scrypted gives no end event, so visits end after 30 s of quiet; Frigate would not need that.
+
 ## How it fits together
 
 ```

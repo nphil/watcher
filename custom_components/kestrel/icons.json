@@ -2,10 +2,12 @@
   "entity": {
     "event": {
       "animal": {"default": "mdi:paw"},
-      "heard_animal": {"default": "mdi:ear-hearing"}
+      "heard_animal": {"default": "mdi:ear-hearing"},
+      "person": {"default": "mdi:account"}
     },
     "image": {
-      "latest_animal": {"default": "mdi:camera-image"}
+      "latest_animal": {"default": "mdi:camera-image"},
+      "latest_person": {"default": "mdi:account-box"}
     },
     "binary_sensor": {
       "connection": {"default": "mdi:lan-connect"}

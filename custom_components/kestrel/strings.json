@@ -57,11 +57,21 @@
           "mammal": "Mammal",
           "other": "Other"
         }
+      },
+      "person": {
+        "name": "Person",
+        "state": {
+          "known": "Known",
+          "unknown": "Unknown"
+        }
       }
     },
     "image": {
       "latest_animal": {
         "name": "Latest animal"
+      },
+      "latest_person": {
+        "name": "Latest person"
       }
     },
     "binary_sensor": {

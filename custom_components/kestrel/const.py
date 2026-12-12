@@ -21,7 +21,9 @@ MAX_AUDIO_BACKFILL_DAYS = 30  # BirdNET-Go and the audio service both keep recor
 
 INTEGRATION_VERSION = "1.1.3"
 STATIC_PATH = "/kestrel-static"
-MEDIA_KINDS = frozenset({"snap", "crop", "clip", "audio", "species", "camera", "live", "birdnet_audio", "birdnet_clip", "birdnet_preview", "birdnet_spectrogram", "species_ref", "species_ref_info", "species_sound"})
+# People pictures and clips are served by the plugin's People routes (`people/media/<kind>/<id>`), not by `media/<kind>/<id>`.
+PEOPLE_MEDIA_KINDS = frozenset({"person_photo", "person_face", "person_ref", "person_camera", "person_clip"})
+MEDIA_KINDS = frozenset({"snap", "crop", "clip", "audio", "species", "camera", "live", "birdnet_audio", "birdnet_clip", "birdnet_preview", "birdnet_spectrogram", "species_ref", "species_ref_info", "species_sound"}) | PEOPLE_MEDIA_KINDS
 MEDIA_URL_TTL_HOURS = 12
 
 # Each non-empty batch of plugin events is sent on this dispatcher signal. Dashboard

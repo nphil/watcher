@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .announced import new_visit_from_event, visit_id
 from .coordinator import KestrelCoordinator
 from .entity import camera_slug, device_info
+from .people_events import person_event_attributes, person_event_type, person_visit_from_event
 
 
 async def async_setup_entry(
@@ -39,6 +40,17 @@ async def async_setup_entry(
             async_add_entities(entities, update_before_add=True)
 
     entry.async_on_unload(coordinator.async_register_camera_callback(add_camera_entities))
+
+    known_people: set[str] = set()
+
+    @callback
+    def add_people_entities(cameras: list[dict[str, Any]]) -> None:
+        entities = [KestrelPersonEvent(coordinator, camera) for camera in cameras if str(camera["key"]) not in known_people]
+        known_people.update(str(camera["key"]) for camera in cameras)
+        if entities:
+            async_add_entities(entities, update_before_add=True)
+
+    entry.async_on_unload(coordinator.async_register_people_callback(add_people_entities))
 
 
 class _KestrelEventBase(CoordinatorEntity[KestrelCoordinator], EventEntity):
@@ -101,6 +113,33 @@ class KestrelAnimalEvent(_KestrelEventBase):
             if not self._claim(visit):
                 continue
             self._trigger_event(_event_type(visit), _event_attributes(visit, self._camera_name))
+            self.async_write_ha_state()
+        super()._handle_coordinator_update()
+
+
+class KestrelPersonEvent(_KestrelEventBase):
+    """Fires once for each settled visit of a person at one camera: `known` (it has a name) or `unknown`."""
+
+    _attr_translation_key = "person"
+    _attr_event_types = ["known", "unknown"]
+    _attr_icon = "mdi:account"
+
+    def __init__(self, coordinator: KestrelCoordinator, camera: dict[str, Any]) -> None:
+        super().__init__(coordinator)
+        self._camera_key = str(camera["key"])
+        self._camera_name = str(camera.get("name") or self._camera_key)
+        slug = camera_slug({"id": self._camera_key, "name": self._camera_name})
+        self._attr_unique_id = f"kestrel_{slug}_person"
+        self._attr_suggested_object_id = self._attr_unique_id
+        self._attr_name = f"{self._camera_name} person"
+        self._attr_device_info = device_info(coordinator)
+
+    def _handle_coordinator_update(self) -> None:
+        for event in self._read_event_batch():
+            visit = person_visit_from_event(event)
+            if visit is None or str(visit.get("camera")) != self._camera_key or not self._claim(visit):
+                continue
+            self._trigger_event(person_event_type(visit), person_event_attributes(visit, self._camera_name))
             self.async_write_ha_state()
         super()._handle_coordinator_update()
 
