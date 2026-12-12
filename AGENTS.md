@@ -2,8 +2,15 @@
 
 Watcher is a camera intelligence layer: it knows who and what is on your cameras and learns from your corrections.
 **Wildlife** names the birds and animals the cameras see and hear. **People** names the regular visitors at the doors.
-It was called Kestrel until 2.0.0 (see "Names that still say kestrel"). GitHub: `nphil/watcher` once the repository is renamed (it is still `nphil/kestrel` until the live migration; the repository id, which the
-Marketplace tracks, stays the same). Owner: Nitin; live system: Scrypted at `192.168.1.69`, Home Assistant at `192.168.1.146`.
+It was called Kestrel until 2.0.0 (see "Names that still say kestrel"). GitHub: `nphil/watcher` (renamed from `nphil/kestrel`; the
+repository id, which the Marketplace tracks, is unchanged and the old address redirects). Owner: Nitin; live system: Scrypted at
+`192.168.1.69`, Home Assistant at `192.168.1.146`. Both run Watcher since the 2.0.0 migration (the Scrypted plugin `@nphil/watcher`,
+device 253; the Home Assistant integration `watcher`).
+
+**Where things are on this server.** The working clone is `/data/home/Watcher` (it holds the untracked `.scrypted-cred` and `.watcher-key`).
+The old folder `/data/home/Kestrel` was NOT moved and is not this repository's checkout any more in spirit: it keeps the big untracked
+evaluation data (`detector-eval/`, `classifier/` training sets and models, `audio-eval/` recordings, labelled frames), which belongs
+to no commit. Read from it by absolute path when you need that data; do not move it without checking what else points at it.
 
 ## Layout
 
@@ -39,9 +46,9 @@ All sets above pass at the 2.0.0 commit.
   `nphil/watcher`. A release is a version bump in `manifest.json`, `const.py` (`INTEGRATION_VERSION`) and the plugin's `package.json`,
   a commit on `main`, and a GitHub release tagged `vX.Y.Z` (latest before the rename: `v1.7.0`; the rename is `v2.0.0`). Home Assistant
   then offers the update; a restart loads it. `hacs.json` states the oldest Home Assistant (2026.12.0: the takeover code uses its
-  registry APIs).
+  registry APIs). The Marketplace cannot update across the domain change `kestrel` to `watcher` (see README "Upgrading from Kestrel").
 - **Panel change:** rebuild (`npm run build`), then the new bundle in `custom_components/watcher/frontend/` ships with the integration.
-- Never push or merge to `main` without Nitin's go-ahead; work on a branch. Live changes (Scrypted, Home Assistant, containers) need
+- Work on a branch; merge to `main` with Nitin's go-ahead. Live changes (Scrypted, Home Assistant, containers) need
   his OK for each step, and a written plan for anything that moves data.
 
 ## Rules
@@ -65,4 +72,7 @@ The count is small; everything else says Watcher. Do not "finish the rename" wit
 - The American Kestrel, a bird (species lists and the BirdNET-Go label snapshot).
 - The one-time migration: `custom_components/watcher/migration.py`, the `takeover` step in `config_flow.py` and its strings,
   `tests/ha/test_migration.py`, `scrypted-plugin/scripts/migrate-from-kestrel.py`, `tests/test_migrate_scrypted.py`. They name the old
-  identifiers because they move data away from them. Remove them once the live system has been migrated and the old names are gone.
+  identifiers because they move data away from them. The live system was migrated without the in-Home-Assistant takeover (the
+  Marketplace blocks it, see README), so that code only serves installs that copy the folder by hand. Remove it all when no one needs it.
+- Scrypted still holds the parked old plugin `@nphil/kestrel` (device 250, its *Wildlife cameras* setting emptied) and the Unraid host has
+  its data (`/mnt/nvme/appdata/scrypted/plugins/@nphil/kestrel`, `/mnt/endurancessd/NVR/kestrel`). Both go in a later clean-up.

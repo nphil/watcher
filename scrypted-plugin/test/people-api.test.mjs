@@ -122,6 +122,21 @@ test('import photo: enrols a named person from a picture once, refuses what cann
     assert.equal((await call('POST', 'import/photo', { body: { name: 'A', image: 'AQ==' } })).status, 400);
 });
 
+test('identify: names the best face in a picture without storing anything; a stranger gets no name', async () => {
+    const { call, store } = await setup({ Isabel: 1 });
+    const references = store.listPeople()[0].photos;
+    const known = (await call('POST', 'identify', { body: { image: Buffer.from([1]).toString('base64') } })).json;
+    assert.equal(known.decision, 'named');
+    assert.equal(known.name, 'Isabel');
+    assert.equal(known.ranking[0].name, 'Isabel');
+    const stranger = (await call('POST', 'identify', { body: { image: Buffer.from([5]).toString('base64') } })).json;
+    assert.equal(stranger.decision, 'no_match');
+    assert.equal(stranger.name, null);
+    assert.equal(store.listPeople()[0].photos, references, 'identify keeps nothing');
+    assert.equal(store.listPeople().length, 1);
+    assert.equal((await call('POST', 'identify', { body: {} })).status, 400);
+});
+
 test('axis helper really is a unit vector (guards the fakes the tests above rely on)', () => {
     assert.equal(axis(2)[2], 1);
 });

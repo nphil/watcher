@@ -2,6 +2,8 @@
 // has to move bytes in and out; every route, check and answer lives here. Paths are relative to `people/`.
 
 import { enrollPhoto } from './enroll';
+import { EMBEDDING_MODEL } from './faces';
+import { decideFace, scorePeople } from './match';
 import { PeopleError } from './service';
 import type { PeopleService, TeachAction } from './service';
 import { ALERT_CHOICES } from './store';
@@ -106,6 +108,7 @@ export class PeopleApi {
             return json({ ok: true });
         }
         if (head === 'import' && post && id === 'photo' && parts.length === 2) return json(await this.importPhoto(body));
+        if (head === 'identify' && post && parts.length === 1) return json(await this.identify(body));
         return json({ error: 'not found' }, 404);
     }
 
@@ -210,6 +213,29 @@ export class PeopleApi {
         const camera = typeof body.camera === 'string' ? body.camera : null;
         const takenAt = typeof body.takenAt === 'number' ? body.takenAt : undefined;
         return enrollPhoto(this.service, this.store, this.codec, { name, key, image, cameraKey: camera, takenAt });
+    }
+
+    /** Who the best face in a picture is, by the same scoring the cameras use. Read-only: it stores nothing. For checking the model against a held-out photo. */
+    private async identify(body: Record<string, unknown>): Promise<unknown> {
+        const image = await this.codec.decode(Buffer.from(text(body, 'image'), 'base64'));
+        const started = Date.now();
+        const found = await this.service.withEngine(async engine => {
+            const faces = await engine.detect(image);
+            const best = faces.sort((a, b) => (b.box[2] - b.box[0]) * b.score - (a.box[2] - a.box[0]) * a.score)[0];
+            return best ? { face: best, ...(await engine.embed(image, best)) } : null;
+        });
+        if (!found) return { face: null, ms: Date.now() - started };
+        const settings = this.store.getSettings();
+        const scores = scorePeople(found.embedding, this.store.referenceVectors(EMBEDDING_MODEL), settings.topK);
+        const decision = decideFace(scores, settings);
+        const names = new Map(this.store.listPeople().map(person => [person.id, person.name]));
+        return {
+            face: { score: found.face.score, px: found.face.box[2] - found.face.box[0] },
+            decision: decision.kind,
+            name: decision.kind === 'named' ? names.get(decision.personId) ?? null : null,
+            ranking: scores.slice(0, 3).map(item => ({ name: names.get(item.personId) ?? item.personId, score: Number(item.score.toFixed(4)) })),
+            ms: Date.now() - started,
+        };
     }
 
     // ---- media --------------------------------------------------------------------------------------------------------------------------

@@ -99,12 +99,15 @@ One name per visit, by vote over the pictures. Names are never spread to new pho
 
 **Privacy.** Reference photos are small face crops, visits keep one picture per visit for 90 days, face crops for 30 days (crops of taught references are kept). Everything stays in the data folder on your machine; nothing is sent anywhere except the one-time model download.
 
-**Models and licence.** The model files are not in this repository: InsightFace's pretrained models are for non-commercial research use only. On first use the plugin downloads them into `<peopleDataDir>/people-models/` and checks the SHA-256 (`det_10g.onnx` `5838f7fe...5b91`, 16,923,827 bytes; `w600k_r50.onnx` `4c06341c...9e43`, 174,383,860 bytes); a file with the wrong checksum is refused. It runs on `onnxruntime-web` (WASM, CPU), an optional plugin dependency: the first start after the update needs the Scrypted server to run `npm install` for it `[INFERENCE: not verified inside a live Scrypted]`.
+**Models and licence.** The model files are not in this repository: InsightFace's pretrained models are for non-commercial research use only. On first use the plugin downloads them into `<peopleDataDir>/people-models/` and checks the SHA-256 (`det_10g.onnx` `5838f7fe...5b91`, 16,923,827 bytes; `w600k_r50.onnx` `4c06341c...9e43`, 174,383,860 bytes); a file with the wrong checksum is refused. It runs on `onnxruntime-web` (WASM, CPU), an optional plugin dependency that Scrypted installs with the plugin (checked live: the models downloaded with the sizes above and People answered on the first call).
 
-**Measured** (on this repository's pipeline, not on a live system):
+**Measured** (the first bullets on this repository's pipeline; the last one live):
 - Parity with Python InsightFace on 160 real face crops: cosine min 0.981, 5th percentile 0.9954, median 0.99959 (same faces found, no extras).
 - Replay on a **rebuilt** labelled set (the original set was lost; labels are per photo-minute and I fixed 4 faces by eye), n = 149 faces, 36 visits, leave-one-visit-out, defaults, night gate on: **0 wrong names**. Isabel 83 named / 19 unnamed (visits 24/25), Isabel's Mom 15/1, Isabel's Dad 9/2, Jane 11/8 (visits 5/5), man in cap 0/1. These are face-region crops from stills, not full doorbell frames.
 - Speed on a busy server (load ~8-10, 4 WASM threads): about 0.5 s to find the face and 0.3 s to embed it, per face.
+- Live, inside Scrypted after the 2.0.0 migration (35 seeded photos; the other 147 face crops of the rebuilt set as held-out photos through `people/identify`): Isabel 66 of 95 named correctly (15 crops had no findable face because they were already tight crops, 13 not named, 1 ambiguous); Jane 13 of 29 named correctly, 2 named as Isabel; Isabel's Mom 11 and Dad 7 named for the unnamed older woman and man. 2 wrong names in 99 named. About 2 s per picture (detect and embed, one call at a time).
+
+**Check the models on a photo.** `POST people/identify` with `{"image": "<base64>"}` runs the camera's own scoring on the best face in a picture and returns the decision, the name, the top three scores and the time. It stores nothing, so it is safe to try held-out photos.
 
 **Deploying / seeding.** After installing the plugin the models download themselves. To enrol the first people run, from `scrypted-plugin/`: `node scripts/people-seed.mjs --dir <seed folder> --url <plugin address> --key <API key> [--dry-run]` (folder holds `seed.json` plus crops; it is safe to run twice).
 
@@ -297,19 +300,29 @@ re-run it if Scrypted reinstalls 0.0.52, and retire it once upstream ships a rel
 Watcher 2.0.0 is Kestrel under a new name, and Scrypted and Home Assistant treat a new name as a new thing, so nothing
 carries over by itself. Two one-time steps move everything; neither deletes anything of the old install.
 
-1. **Scrypted plugin.** Install `@nphil/watcher` next to the old `@nphil/kestrel`, then on the Scrypted host run
-   `python3 scrypted-plugin/scripts/migrate-from-kestrel.py --dry-run` and, if it looks right, the same without `--dry-run`.
-   It copies the database (history, settings, and the API key Home Assistant already holds), the pictures and the clips
-   (hard links where the disk is the same, so it costs almost no space), and rewrites the file paths stored in the
-   database. The old plugin keeps running untouched; run the script again for a final top-up, and disable the old plugin
-   only when the new one shows the same visits.
-2. **Home Assistant.** Install Watcher (Marketplace custom repository `nphil/watcher`) and restart. Adding *Watcher* then offers
-   **Take over Kestrel**: one click moves the entities, device, saved data and cached recordings across, **keeping every
-   entity's settings** (area, name, hidden) and renames the ids from `kestrel_…` to `watcher_…` (Home Assistant's history
-   follows an id rename). The old Kestrel files may still be installed: Watcher stops the old entry itself (it unloads it, it does
-   not disable it) and removes it, and you can then uninstall Kestrel in the Marketplace. If the old entry cannot be stopped
-   nothing is moved and Watcher retries. Anything of yours that names `event.kestrel_…`, the `/kestrel/…` panel address
-   or a `custom:kestrel-…` card needs the new name.
+1. **Scrypted plugin.** Install `@nphil/watcher` next to the old `@nphil/kestrel` (it starts with an empty database and
+   a new key). Stop it (Scrypted's plugin page, or `kill` through the plugin service), then on the Scrypted host run
+   `python3 scrypted-plugin/scripts/migrate-from-kestrel.py --dry-run` and, if it looks right, the same with `--replace-db`
+   (the new plugin has already made a database of its own). It copies the database (history, settings, and the API key
+   Home Assistant already holds), the pictures and the clips (hard links where the disk is the same, so it costs almost no
+   space) and rewrites the file paths stored in the database; the old plugin is never changed. Start the new plugin again,
+   check that `health`, `species` and `visits` answer the same with `X-Watcher-Key` as they do for the old plugin with
+   `X-Kestrel-Key`, then park the old plugin by emptying its *Wildlife cameras* setting (its data stays, so you can switch
+   it back on).
+2. **Home Assistant.** The Marketplace cannot update Kestrel to Watcher in place: it refuses both the update and an
+   uninstall while a `kestrel` config entry exists (the domain changed). So:
+   1. Rename the entity ids from `kestrel_…` to `watcher_…` in *Settings > Entities* (Home Assistant moves the history
+      to the new id), or leave them and accept new ones.
+   2. Delete the Kestrel integration entry, uninstall Kestrel in the Marketplace, then install Watcher (version 2.0.0 or later)
+      from the same repository. No restart is needed for a new integration.
+   3. Add the *Watcher* integration: plugin address `…/endpoint/@nphil/watcher/public` and the same API key. Re-enter the
+      options (event wait, audio service address and key, Xeno-canto key) in its *Configure* dialog.
+   4. Change anything of yours that names `event.kestrel_…`, the `/kestrel/…` panel address or a `custom:kestrel-…` card.
+
+   If you install Watcher by copying `custom_components/watcher` (so the Kestrel entry still exists), adding *Watcher* offers
+   **Take over Kestrel** instead: one click moves the entities, device, saved data and cached recordings across, **keeping
+   every entity's registry id and settings** (area, name, hidden) and renaming `kestrel_…` to `watcher_…`. Watcher stops a
+   still-running Kestrel entry itself (it unloads it, it does not disable it), removes it, and retries if it will not stop.
 
 Some names intentionally still say `kestrel`: the separate audio service (`kestrel-audio`, header `X-Kestrel-Audio-Key`),
 the detector model id `kestrel_ens_c448` that Scrypted's ONNX plugin points at, the history in
