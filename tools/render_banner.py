@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the README banner and GitHub social preview from the Kestrel icon.
+"""Render the README banner and GitHub social preview from the Watcher icon.
 
     python tools/render_banner.py   ->  assets/banner.png (1600x640), assets/social-preview.png (1280x640)
 
@@ -21,7 +21,7 @@ INK = (242, 239, 246)
 INK2 = (144, 140, 170)       # Rosé Pine subtle
 
 
-def banner(width: int, height: int, subtitle: str) -> Image.Image:
+def banner(width: int, height: int, lines: list[str]) -> Image.Image:
     img = Image.new("RGB", (width, height), CANVAS)
     # Soft vertical gradient toward the overlay colour.
     grad = Image.linear_gradient("L").resize((width, height))
@@ -39,22 +39,26 @@ def banner(width: int, height: int, subtitle: str) -> Image.Image:
 
     draw = ImageDraw.Draw(img)
     title = ImageFont.truetype(str(FONT), int(height * 0.19))
-    sub = ImageFont.truetype(str(FONT), int(height * 0.062))
+    sub = ImageFont.truetype(str(FONT), int(height * 0.052))
     tx = x0 + size + int(width * 0.05)
-    _, t_top, _, t_bottom = title.getbbox("Kestrel")
-    _, s_top, _, s_bottom = sub.getbbox(subtitle)
+    _, t_top, _, t_bottom = title.getbbox("Watcher")
+    widest = max(sub.getlength(line) for line in lines)
+    if tx + widest > width - int(width * 0.03):
+        raise SystemExit(f"banner text is {widest:.0f}px wide and does not fit a {width}px banner")
+    line_h = int(height * 0.085)
     gap = int(height * 0.05)
-    block = (t_bottom - t_top) + gap + (s_bottom - s_top)
+    block = (t_bottom - t_top) + gap + line_h * len(lines)
     ty = (height - block) // 2 - t_top
-    draw.text((tx, ty), "Kestrel", font=title, fill=INK)
-    draw.text((tx, ty + t_bottom + gap - s_top), subtitle, font=sub, fill=INK2)
+    draw.text((tx, ty), "Watcher", font=title, fill=INK)
+    for i, line in enumerate(lines):
+        draw.text((tx, ty + t_bottom + gap + i * line_h), line, font=sub, fill=INK2)
     return img.convert("RGB")
 
 
 def main() -> None:
-    subtitle = "Cameras & wildlife AI for Home Assistant"
-    banner(1600, 640, subtitle).save(ROOT / "assets" / "banner.png", optimize=True)
-    banner(1280, 640, subtitle).save(ROOT / "assets" / "social-preview.png", optimize=True)
+    lines = ["A camera intelligence layer.", "Knows who and what is on your cameras,", "learns from your corrections."]
+    banner(1600, 640, lines).save(ROOT / "assets" / "banner.png", optimize=True)
+    banner(1280, 640, lines).save(ROOT / "assets" / "social-preview.png", optimize=True)
     print("wrote assets/banner.png and assets/social-preview.png")
 
 
