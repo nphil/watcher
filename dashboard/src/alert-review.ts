@@ -1,5 +1,5 @@
 // The words and rules of the camera-alert review (the AI check-up's "Review camera alerts"), kept apart from the screen so they can be tested.
-import type { AlertReviewStats, CheckerSummary, Visit } from "./types.ts";
+import type { AlertReviewStats, CheckerSummary, ReviewSuggestion, Visit } from "./types.ts";
 
 /** What a person can answer about one visit. `species` is the "Change species" picker's answer, which carries the species. */
 export type ReviewAnswer = "right" | "change" | "animal" | "not_animal" | "unknown" | "skip";
@@ -80,4 +80,50 @@ export function checkerSummary(checker: CheckerSummary | undefined | null): Chec
     : real >= learning.need && notAnimal >= learning.need ? "It has enough answers and is getting ready to test itself."
     : `${real} of ${learning.need} real and ${notAnimal} of ${learning.need} not-an-animal answers so far. Reviewing camera alerts teaches it.`;
   return { state, title: "Alert checker is learning", detail };
+}
+
+/** Why the plugin put a visit in a pile, in plain words. */
+export const WHY_TEXT: Record<NonNullable<ReviewSuggestion["why"]>, string> = {
+  brief: "brief sighting",
+  fixed_object: "doesn't move, like something fixed",
+  person: "a person was there",
+  track: "followed for a while and moved",
+};
+
+/** What a held-back visit's alert was held for, in a few words; null when it was not held by one of the alert rules. */
+export function heldReason(visit: Pick<Visit, "seenAlert">): string | null {
+  const reason = visit.seenAlert?.reason;
+  return reason === "brief" || reason === "fixed_object" || reason === "person" ? WHY_TEXT[reason] : null;
+}
+
+export interface ReviewPiles {
+  /** Answered one at a time, the uncertain ones first. */
+  single: Visit[];
+  /** Obvious false alarms: held by a rule (too brief, fixed, a person). Answered together as "Not an animal". */
+  notAnimal: Visit[];
+  /** Obvious real animals: many frames, travelled, a named species the camera is sure of. Answered together as "Species is right". */
+  real: Visit[];
+}
+
+/** Splits the open visits into the one-by-one cards and the two groups that can be accepted at once. A visit a person took out of its group (`excluded`)
+ * goes back to the one-by-one cards; a group of fewer than two is not worth a group and its visit is answered one by one too. */
+export function reviewPiles(queue: readonly Visit[], skipped: ReadonlySet<string>, excluded: ReadonlySet<string>): ReviewPiles {
+  const open = queue.filter((visit) => !skipped.has(visit.id));
+  const pile = (group: ReviewSuggestion["group"]) => open.filter((visit) => visit.reviewGroup?.group === group && !excluded.has(visit.id));
+  let notAnimal = pile("likely_not_animal");
+  let real = pile("likely_real").filter(canSayRight);
+  if (notAnimal.length < 2) notAnimal = [];
+  if (real.length < 2) real = [];
+  const grouped = new Set([...notAnimal, ...real].map((visit) => visit.id));
+  return { single: open.filter((visit) => !grouped.has(visit.id)), notAnimal, real };
+}
+
+/** "4 brief sightings, 2 that don't move" for a group's header. */
+export function whySummary(visits: readonly Visit[]): string {
+  const counts = new Map<string, number>();
+  for (const visit of visits) {
+    const why = visit.reviewGroup?.why;
+    if (why) counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  return [...counts].map(([why, count]) => `${count} ${WHY_TEXT[why as keyof typeof WHY_TEXT]}`).join(" · ");
 }

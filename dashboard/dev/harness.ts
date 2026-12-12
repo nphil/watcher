@@ -284,7 +284,17 @@ const speciesList = (): Species[] => [...benchSpecies, ...species.filter((item) 
 // ---- the camera-alert review (`kestrel/review` with scope camera_alerts) --------------------------------------------------------------------------------
 // Harness settings: `alerts=empty` is a queue with nothing in it; `fail=alertsave` makes saving an answer fail; `fail=alerts` makes loading the queue fail. The last card has no picture.
 const alertVisit = (n: number, species: string, extra: Partial<Visit> = {}): Visit => ({ ...createVisit(), id: `fx-alert-${n}`, camera: { id: 88, name: "Backyard" }, startedAt: now - n * 37 * 60_000, species, grp: "mammal", status: "auto", score: 0.7, heard: null, firstEver: false, clip: { state: "none" }, suggestions: [{ species: "Common Raccoon", why: "model" }], snapshot: media("snapshot", `fx-alert-${n}`), crop: media("crop", `fx-alert-${n}`), seenAlert: { allowed: true, reason: "allowed" }, cropRevision: 1, ...extra });
-const alertSeed = (): Visit[] => setting("alerts") === "empty" ? [] : [
+// `alerts=groups`: the plugin's two obvious groups next to one uncertain visit: held by an alert rule (answered together as "Not an animal") and followed,
+// travelling, well-named animals ("Species is right"). Order as the plugin sends it: uncertain first.
+const alertGroupSeed = (): Visit[] => [
+  alertVisit(1, "Eastern Gray Squirrel"),
+  alertVisit(6, "Unidentified animal", { seenAlert: { allowed: false, reason: "brief" }, reviewGroup: { group: "likely_not_animal", why: "brief" } }),
+  alertVisit(7, "Unidentified animal", { seenAlert: { allowed: false, reason: "fixed_object" }, reviewGroup: { group: "likely_not_animal", why: "fixed_object" } }),
+  alertVisit(8, "Unidentified animal", { seenAlert: { allowed: false, reason: "person" }, reviewGroup: { group: "likely_not_animal", why: "person" } }),
+  alertVisit(9, "Common Raccoon", { reviewGroup: { group: "likely_real", why: "track" } }),
+  alertVisit(10, "Virginia Opossum", { reviewGroup: { group: "likely_real", why: "track" } }),
+];
+const alertSeed = (): Visit[] => setting("alerts") === "groups" ? alertGroupSeed() : setting("alerts") === "empty" ? [] : [
   alertVisit(1, "Eastern Gray Squirrel"),
   alertVisit(2, "Unidentified animal", { seenAlert: { allowed: false, reason: "unnamed" }, score: 0.4 }),
   alertVisit(3, "Common Raccoon", { camera: { id: 104, name: "Front Door" } }),

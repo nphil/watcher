@@ -233,6 +233,7 @@ async def ws_visit(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         vol.Required("visit_id"): str,
         vol.Required("species"): str,
         vol.Optional("crop_revision"): vol.All(int, vol.Range(min=0)),
+        vol.Optional("bulk", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -242,6 +243,8 @@ async def ws_visit_correct(
     body: dict[str, Any] = {"species": msg["species"]}
     if "crop_revision" in msg:
         body["cropRevision"] = msg["crop_revision"]
+    if msg.get("bulk"):
+        body["bulk"] = True
     await _async_api_call(
         hass,
         connection,
@@ -259,6 +262,7 @@ async def ws_visit_correct(
         vol.Required("visit_id"): str,
         vol.Optional("also_heard", default=False): bool,
         vol.Optional("crop_revision"): vol.All(int, vol.Range(min=0)),
+        vol.Optional("bulk", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -271,6 +275,8 @@ async def ws_visit_confirm(
         body["also_heard"] = True
     if "crop_revision" in msg:
         body["cropRevision"] = msg["crop_revision"]
+    if msg.get("bulk"):
+        body["bulk"] = True
     await _async_api_call(
         hass,
         connection,

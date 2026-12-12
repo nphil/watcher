@@ -12,6 +12,8 @@
     "test:live": "node --experimental-strip-types --test test/live.test.mjs",
     "test:seen": "node --experimental-strip-types --test test/seen.test.mjs",
     "test:purge": "node --experimental-strip-types --test test/purge.test.mjs",
+    "test:review-groups": "node --experimental-strip-types --test test/review-groups.test.mjs",
+    "test:gate": "node --experimental-strip-types --test test/alert-gate.test.mjs",
     "test:store": "node --experimental-strip-types --test test/store.test.mjs",
     "test:clips": "node --experimental-strip-types --test test/clips.test.mjs",
     "test:track": "node --experimental-strip-types --test test/track.test.mjs",

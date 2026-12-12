@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import type { StatementSync } from 'node:sqlite';
+import type { ReviewSuggestion } from './review-groups';
 import type { TrackBox, TrackSample, VisitTrack } from './track';
 
 export type VisitKind = 'seen' | 'heard';
@@ -25,7 +26,8 @@ export type TierWhy = 'strong' | 'repeated' | 'models_agree' | 'models_disagree'
 export interface ModelCall { model: string; label: string; species: string; score: number | null; role: 'named' | 'agree' | 'other' }
 
 // The camera alert decision, made once when a new seen visit is created and never re-derived afterwards.
-export type SeenAlertReason = 'allowed' | 'muted' | 'camera_off' | 'unnamed' | 'checker';
+// `pending` lasts a few seconds while alert-gate.ts decides; `brief`, `fixed_object` and `person` are its reasons for holding an alert back.
+export type SeenAlertReason = 'allowed' | 'muted' | 'camera_off' | 'unnamed' | 'checker' | 'pending' | 'brief' | 'fixed_object' | 'person';
 export interface SeenAlert { allowed: boolean; reason: SeenAlertReason }
 
 // A person's current verdict on a visit, from its status and species. A confirmed or corrected visit whose species is a sentinel (a bad old
@@ -78,6 +80,10 @@ export interface Visit {
     notify: boolean;
     // Set only on seen visits created after per-camera alert modes existed; `notify` of such a visit always equals `seenAlert.allowed`.
     seenAlert?: SeenAlert;
+    // Set when a person's answer came from accepting a whole group at once in the camera-alert review (it still counts as their answer).
+    bulkAnswered?: boolean;
+    // Only on a camera-alert review list: which pile the visit belongs to and why (review-groups.ts). Never stored.
+    reviewGroup?: ReviewSuggestion;
     // Which picture of a seen visit this is: starts at 0 and goes up each time a better detection replaces the saved photo in place. A person's answer
     // is bound to the revision they looked at, and a picture's vector only ever stands for the revision it was made from.
     cropRevision?: number;
@@ -1242,6 +1248,43 @@ export class KestrelStore {
             this.db.exec('ROLLBACK');
             throw error;
         }
+    }
+
+    // Stores the alert decision of a seen visit that was saved as `pending`, and returns the visit as stored (undefined when it is gone).
+    setSeenAlert(visitId: string, alert: SeenAlert): Visit | undefined {
+        const row = this.getRawVisit(visitId);
+        if (!row || row.kind !== 'seen') return undefined;
+        const visit = this.decodeVisit(row);
+        visit.seenAlert = alert;
+        visit.notify = alert.allowed;
+        this.saveVisit(visit);
+        return this.getVisit(visitId);
+    }
+
+    // Seen visits whose alert decision was never made (the plugin stopped while it was pending).
+    pendingAlertVisits(): Visit[] {
+        return (this.db.prepare("SELECT * FROM visits WHERE kind='seen' AND json_extract(data,'$.seenAlert.reason')='pending'").all() as unknown as RawVisit[]).map(row => this.decodeVisit(row));
+    }
+
+    // The detection frames of the camera's seen visits that started in [since, before), one list per visit, leaving out visits a person confirmed as a
+    // real animal and the visit `exceptId`: what the fixed-object rule compares a new visit with.
+    earlierTracks(cameraId: string, before: number, since: number, exceptId: string): TrackSample[][] {
+        const rows = this.db.prepare(`SELECT b.visit_id AS id, b.boxes AS boxes, b.t AS t FROM visit_boxes b JOIN visits v ON v.id=b.visit_id
+            WHERE v.kind='seen' AND v.camera_id=? AND v.started_at>=? AND v.started_at<? AND v.id<>? AND ${VERDICT_SQL.replace(/\b(status|species)\b/g, 'v.$1')}<>'animal'
+            ORDER BY b.visit_id, b.t`).all(cameraId, since, before, exceptId) as { id: string; boxes: string; t: number }[];
+        const visits: TrackSample[][] = [];
+        let current = '';
+        for (const row of rows) {
+            let boxes: unknown;
+            try { boxes = JSON.parse(row.boxes); } catch { continue; }
+            if (!Array.isArray(boxes)) continue;
+            if (row.id !== current) {
+                current = row.id;
+                visits.push([]);
+            }
+            visits[visits.length - 1].push({ t: row.t, boxes: boxes as TrackBox[] });
+        }
+        return visits;
     }
 
     // A visit's track: when its clip starts (null when that was never recorded) and its detection events, oldest first. A row that

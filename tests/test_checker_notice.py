@@ -179,6 +179,14 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             ("POST", "visits/s1/confirm", None),
         ])
 
+    async def test_a_bulk_answer_says_so_to_the_plugin_and_an_ordinary_one_does_not(self) -> None:
+        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "not_animal", "bulk": True})
+        await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "s1", "bulk": True})
+        self.assertEqual(self.requests, [
+            ("POST", "visits/s1/correct", {"species": "not_animal", "bulk": True}),
+            ("POST", "visits/s1/confirm", {"bulk": True}),
+        ])
+
     async def test_a_refusal_because_the_picture_changed_arrives_as_a_conflict_and_other_failures_keep_their_codes(self) -> None:
         self.refuse = KestrelApiError("Kestrel returned HTTP 409", status=409)
         connection = await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "Raccoon", "crop_revision": 1})

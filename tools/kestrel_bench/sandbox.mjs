@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HeardIngest, SECOND_OPINION_SETTLE_MS, heardCallOf, readBirdnetMessage } from "../../scrypted-plugin/src/heard.ts";
+import { AlertGate, PersonMemory } from "../../scrypted-plugin/src/alert-gate.ts";
 import { linkSeenAndHeard } from "../../scrypted-plugin/src/link.ts";
 import { commonnessFor } from "../../scrypted-plugin/src/seasonal.ts";
 import { SEASONAL_PRIOR } from "../../scrypted-plugin/src/seasonal-prior.ts";
@@ -66,6 +67,19 @@ export class Sandbox {
     this.ids = 0;
     this.store = new KestrelStore(join(this.dir, "kestrel.sqlite"));
     this.recorder = new TrackRecorder(this.store);
+    // The plugin's own alert rules decide whether a sighting alerts; a bench sighting has all its events at once, so it is decided at once.
+    this.persons = new PersonMemory();
+    this.gate = new AlertGate({
+      now: () => Date.now(),
+      minFrames: () => 3,
+      frames: (id) => this.store.getTrack(id).frames,
+      earlier: (cameraId, before, since, exceptId) => this.store.earlierTracks(cameraId, before, since, exceptId),
+      persons: (cameraId, from, to) => this.persons.near(cameraId, from, to),
+      setAlert: (id, alert) => this.store.setSeenAlert(id, alert),
+      announce: (visit) => this.events.push({ type: "visit_new", id: visit.id }),
+      schedule: () => () => {},
+      warn: (message) => { throw new Error(message); },
+    });
     // main.ts starts by noting BirdNET v3.0 as running; that is what makes Perch a second opinion rather than the main voice.
     this.store.noteModelSeen("birdnet_v3", 3, Date.now());
     this.ingest = new HeardIngest({
@@ -176,19 +190,29 @@ export class Sandbox {
    * clip, and the new sighting is linked to any call of the same bird on that camera in the last two minutes.
    *   labelScore  the classifier's confidence in its name (default 0.9; null leaves it out, as an NVR usually does)
    */
-  see({ species, camera = CAMERAS[1].id, confidence = 0.9, labelScore = 0.9, second = true }) {
+  see({ species, camera = CAMERAS[1].id, confidence = 0.9, labelScore = 0.9, second = true, frames: frameCount, still = false, person = false }) {
     const entry = this.#entry(species);
     const cam = this.#cameraOrThrow(camera);
     const name = seenName(entry);
     const from = this.events.length;
-    const firstSeenAt = Date.now() - WALK_AGO_MS;
+    // Sightings fired back to back still need their own stretch of time, or the recorder's frame spacing would swallow the later ones.
+    const firstSeenAt = Math.max(Date.now() - WALK_AGO_MS, (this.lastSeenAt ?? 0) + 20_000);
+    this.lastSeenAt = firstSeenAt;
     const offsetMs = detectionOffsetMs(cam.id, "events");
     // A detection at time t is in the video at t + offset - clipStartAt, so the first one lands on the clip's first frame and the walk's 2.75 s fits the 3 s clip.
     const clipStartAt = firstSeenAt + offsetMs;
-    const track = walkTrack({ startAt: firstSeenAt, ratio: cam.ratio, label: name, labelScore: labelScore === null ? undefined : labelScore, second });
+    let track = walkTrack({ startAt: firstSeenAt, ratio: cam.ratio, label: name, labelScore: labelScore === null ? undefined : labelScore, second });
+    // A still animal never leaves its first place (a bucket); fewer frames make a brief sighting.
+    if (still) {
+      const place = track[0].detections[0].boundingBox;
+      track = track.map((event) => ({ ...event, detections: event.detections.map((d) => (d.id === "bench-animal" ? { ...d, boundingBox: place } : d)) }));
+    }
+    if (frameCount) track = track.slice(0, Math.max(1, Number(frameCount)));
     // The camera's detector says "animal" for the first second, then the classifier names it: that second is when the visit would be created.
     for (const event of track) {
       this.recorder.observe(cam.id, { t: event.timestamp, boxes: normalizeBoxes(event.detections, event.inputDimensions) });
+      // A person the NVR sees where the animal is.
+      if (person) this.persons.note(cam.id, { t: event.timestamp, boxes: normalizeBoxes(event.detections.slice(0, 1).map((d) => ({ ...d, className: "person" })), event.inputDimensions) });
     }
     const id = this.#newId("seen");
     const grp = entry.group === "bird" || entry.group === "mammal" ? entry.group : "other";
@@ -197,13 +221,13 @@ export class Sandbox {
     const visit = {
       id, camera: { id: cam.id, name: cam.name }, kind: "seen", startedAt: firstSeenAt, species: name, grp, status: "auto", score: confidence,
       snapshot: null, crop: null, clip: { state: "pending", expectedReadyAt: Date.now() }, heard: null, audio: null,
-      suggestions: this.#usual(cam.id, name), firstEver: !this.store.hasSpecies(name), muted: false, notify: true, labelScore: labelScore ?? null,
+      suggestions: this.#usual(cam.id, name), firstEver: !this.store.hasSpecies(name), muted: false, notify: false, labelScore: labelScore ?? null, seenAlert: { allowed: false, reason: "pending" },
     };
     this.store.saveVisit(visit, { detectionLabel: "animal", snapshotFile: `${id}.jpg`, cropFile: `${id}.jpg` });
     this.recorder.attach(cam.id, id, firstSeenAt);
     this.store.setClip(id, "ready", file, { source: "events", startAt: clipStartAt });
     this.created.push(id);
-    this.events.push({ type: "visit_new", id });
+    this.gate.hold(visit, { ended: true });
     const saved = this.store.getVisit(id);
     linkSeenAndHeard(this.store, saved, (other) => this.events.push({ type: "visit_updated", id: other.id }));
     this.sent = track[track.length >> 1];
@@ -285,7 +309,7 @@ export class Sandbox {
     if (!visit) return undefined;
     return {
       id, kind: visit.kind, species: visit.species, camera: visit.camera.name, tier: visit.tier ?? null, tierWhy: visit.tierWhy ?? [], firstEver: visit.firstEver,
-      notify: visit.notify, review: !!visit.review, repeats: visit.repeats ?? 0, score: visit.score, suggestions: visit.suggestions.map((item) => item.species),
+      notify: visit.notify, alert: visit.seenAlert?.reason, review: !!visit.review, repeats: visit.repeats ?? 0, score: visit.score, suggestions: visit.suggestions.map((item) => item.species),
       unlikely: visit.unlikely === true,
       frames: visit.kind === "seen" ? this.store.getTrack(id).frames.length : undefined,
     };

@@ -57,7 +57,9 @@ for those.
   plugin over MQTT. `binary_sensor.kestrel_birdnet_go_link` turns on when something
   broke, and after 15 minutes a Home Assistant repair names what (unreachable, API
   changed after an update, or detections not arriving). A quiet night is not a problem.
-- **Notifications** — one per visit, with the snapshot, deep-linked to the visit.
+- **Notifications** — one per visit, with the snapshot, deep-linked to the visit. A camera visit alerts only once it has a few detection frames (setting
+  *Frames before an animal alert*, default 3) and is not a fixed object (a bucket, a plant) or a person; held-back
+  visits stay in review with the reason.
 
 Built in the **Lucent** design language on the shared
 [lucent-ha](https://github.com/nphil/lucent-ha) toolkit: it takes its colours
@@ -329,7 +331,7 @@ node --experimental-strip-types tools/kestrel_bench/bench.mjs serve      # then 
 - **Again, Drop, Reset.** Again sends the same thing as a new moment (a bird heard again soon folds into its visit as a
   repeat). Drop takes back the newest visit. Reset wipes the sandbox.
 - **From a terminal** (a running bench is needed for everything but `search`):
-  `bench.mjs search card`, `bench.mjs hear "great horned owl" --model disagree`, `bench.mjs hear "winter wren" --unlikely`, `bench.mjs see coyote --camera 103`,
+  `bench.mjs search card`, `bench.mjs hear "great horned owl" --model disagree`, `bench.mjs hear "winter wren" --unlikely`, `bench.mjs see coyote --camera 103` (`--frames 2` a brief sighting, `--still` a motionless animal that is held as a fixed object after three of them, `--person` a person at the animal),
   `bench.mjs again | drop | reset | state`; `--json` gives the raw answer.
 - **Species** come from `classifier/species/atlanta.json` (what a camera can name) merged with
   `tools/kestrel_bench/data/birdnet-go-labels.txt`, a snapshot of the BirdNET-Go add-on's range-filter list (refresh it

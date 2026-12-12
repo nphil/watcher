@@ -2,7 +2,7 @@
 // and the words of the per-camera summary. Run with: cd dashboard && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alertSummary, answerForKey, answerForSwipe, canSayRight, checkerSummary, isConfirmable } from "../src/alert-review.ts";
+import { alertSummary, answerForKey, answerForSwipe, canSayRight, checkerSummary, heldReason, isConfirmable, reviewPiles, whySummary } from "../src/alert-review.ts";
 
 test("only a real species can be confirmed as right; the sentinels and an unidentified animal cannot", () => {
   assert.equal(canSayRight({ species: "Raccoon" }), true);
@@ -57,4 +57,38 @@ test("the checker's line says what it is doing and what it still needs, and neve
   assert.equal(on.title, "Alert checker is on");
   assert.match(on.detail, /all 34 real animals let through and 19 of 41 false alarms held/);
   assert.equal(checkerSummary({ ...base, state: "active" }).detail, "It holds back what looks like a false alarm.");
+});
+
+const v = (id, group, extra = {}) => ({ id, species: "Raccoon", reviewGroup: { group, ...(group === "likely_not_animal" ? { why: "brief" } : {}) }, ...extra });
+
+test("the obvious visits become two groups and the rest stay one-by-one, uncertain first", () => {
+  const queue = [v("u1", "uncertain"), v("n1", "likely_not_animal"), v("r1", "likely_real"), v("n2", "likely_not_animal", { reviewGroup: { group: "likely_not_animal", why: "person" } }), v("r2", "likely_real"), { id: "old", species: "Raccoon" }];
+  const piles = reviewPiles(queue, new Set(), new Set());
+  assert.deepEqual(piles.notAnimal.map((x) => x.id), ["n1", "n2"]);
+  assert.deepEqual(piles.real.map((x) => x.id), ["r1", "r2"]);
+  assert.deepEqual(piles.single.map((x) => x.id), ["u1", "old"]);
+});
+
+test("a visit taken out of a group, a skipped one, or a group of one goes back to the one-by-one cards", () => {
+  const queue = [v("n1", "likely_not_animal"), v("n2", "likely_not_animal"), v("n3", "likely_not_animal")];
+  assert.deepEqual(reviewPiles(queue, new Set(), new Set(["n2"])).notAnimal.map((x) => x.id), ["n1", "n3"]);
+  assert.deepEqual(reviewPiles(queue, new Set(), new Set(["n2"])).single.map((x) => x.id), ["n2"]);
+  assert.deepEqual(reviewPiles(queue, new Set(["n3"]), new Set()).notAnimal.map((x) => x.id), ["n1", "n2"]);
+  const alone = reviewPiles(queue, new Set(["n3"]), new Set(["n2"]));
+  assert.deepEqual([alone.notAnimal.length, alone.single.map((x) => x.id)], [0, ["n1", "n2"]]);
+});
+
+test("'Species is right' is never offered to a group for a visit without a real species", () => {
+  const queue = [v("r1", "likely_real"), v("r2", "likely_real", { species: "Unidentified animal" }), v("r3", "likely_real")];
+  const piles = reviewPiles(queue, new Set(), new Set());
+  assert.deepEqual(piles.real.map((x) => x.id), ["r1", "r3"]);
+  assert.deepEqual(piles.single.map((x) => x.id), ["r2"]);
+});
+
+test("a group says why its visits were held, and a held visit names the rule", () => {
+  const queue = [v("a", "likely_not_animal"), v("b", "likely_not_animal"), v("c", "likely_not_animal", { reviewGroup: { group: "likely_not_animal", why: "fixed_object" } })];
+  assert.equal(whySummary(queue), "2 brief sighting · 1 doesn't move, like something fixed");
+  assert.equal(heldReason({ seenAlert: { allowed: false, reason: "person" } }), "a person was there");
+  assert.equal(heldReason({ seenAlert: { allowed: false, reason: "camera_off" } }), null);
+  assert.equal(heldReason({}), null);
 });

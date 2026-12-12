@@ -192,3 +192,26 @@ test("closing deletes the temp folder, and closing twice is fine", () => {
   assert.equal(existsSync(sandbox.dir), false);
   sandbox.close();
 });
+
+const seenVisits = (sandbox) => sandbox.store.listVisits({ kind: "seen", limit: 50 }).items;
+
+test("a seen animal with a full track alerts, a two-frame one is a brief sighting without an alert, and both are kept", () => withSandbox((sandbox) => {
+  sandbox.see({ species: "raccoon", camera: "103" });
+  sandbox.see({ species: "raccoon", camera: "88", frames: 2 });
+  const byCamera = Object.fromEntries(seenVisits(sandbox).map((visit) => [visit.camera.id, visit]));
+  assert.deepEqual([byCamera["103"].notify, byCamera["103"].seenAlert.reason], [true, "allowed"]);
+  assert.deepEqual([byCamera["88"].notify, byCamera["88"].seenAlert.reason], [false, "brief"]);
+}));
+
+test("a motionless animal is held back as a fixed object once three earlier visits sat in the same place", () => withSandbox((sandbox) => {
+  for (let index = 0; index < 3; index++) sandbox.see({ species: "raccoon", camera: "103", still: true });
+  sandbox.see({ species: "raccoon", camera: "103", still: true });
+  const reasons = seenVisits(sandbox).sort((a, b) => a.startedAt - b.startedAt).map((visit) => visit.seenAlert.reason);
+  assert.equal(reasons.at(-1), "fixed_object");
+  assert.equal(reasons[0], "allowed");
+}));
+
+test("a person at the animal's box holds the alert as a person, not an animal", () => withSandbox((sandbox) => {
+  sandbox.see({ species: "raccoon", camera: "103", person: true });
+  assert.equal(seenVisits(sandbox)[0].seenAlert.reason, "person");
+}));

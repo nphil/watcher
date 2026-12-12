@@ -17,8 +17,8 @@ export const api = {
   // Never asks the server about a visit without an id: the command would be rejected and logged.
   visit: (hass: HomeAssistant, visitId: string) => visitId ? callWS<Visit>(hass, "kestrel/visit", { visit_id: visitId }) : Promise.reject(new Error("A visit id is required")),
   /** `cropRevision` is the picture revision the person looked at (`Visit.cropRevision`): the server refuses an answer about a picture that has since been replaced. */
-  correct: (hass: HomeAssistant, visitId: string, species: string, cropRevision?: number) => callWS<unknown>(hass, "kestrel/visit/correct", { visit_id: visitId, species, ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }) }),
-  confirm: (hass: HomeAssistant, visitId: string, alsoHeard = false, cropRevision?: number) => callWS<unknown>(hass, "kestrel/visit/confirm", { visit_id: visitId, ...(alsoHeard ? { also_heard: true } : {}), ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }) }),
+  correct: (hass: HomeAssistant, visitId: string, species: string, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "kestrel/visit/correct", { visit_id: visitId, species, ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
+  confirm: (hass: HomeAssistant, visitId: string, alsoHeard = false, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "kestrel/visit/confirm", { visit_id: visitId, ...(alsoHeard ? { also_heard: true } : {}), ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
   undo: (hass: HomeAssistant, visitId: string) => callWS<unknown>(hass, "kestrel/visit/undo", { visit_id: visitId }),
   review: (hass: HomeAssistant, alerts?: { cameraId?: string | null }) => callWS<VisitPage | Visit[]>(hass, "kestrel/review", alerts ? { scope: "camera_alerts", ...(alerts.cameraId ? { camera_id: alerts.cameraId } : {}) } : {}),
   /** `period` narrows the list (and its counts) to a stretch of time; without one, or with "all", the answer is the whole list as it always was. */
