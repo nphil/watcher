@@ -20,6 +20,7 @@ import { linkSeenAndHeard } from './link';
 import { LIVE_CAPTURE_DEADLINE_MS, LIVE_CAPTURE_TIMEOUT_MS, LivePictureCache, etagMatches, type LivePicture } from './live';
 import { parseLongPollTimeoutMs } from './longpoll';
 import { captureDetection, captureLivePicture, classifyCrop, embedCrop, ensureMediaDirectories, saveCapture } from './media';
+import { ScryptedPeople } from './people-scrypted';
 import { commonnessFor } from './seasonal';
 import { SEASONAL_PRIOR } from './seasonal-prior';
 import { KeyedQueue, SameMomentTracker, UNIDENTIFIED_ANIMAL, decideSeenAlert, decideSeenCommit, findEventsRecorderClip, isConfirmableSpecies, isSeenAlertMode, mergeSeenDetection, normalizedTime } from './seen';
@@ -71,6 +72,7 @@ const SETTINGS: Setting[] = [
     { key: 'password', title: 'BirdNET MQTT password', type: 'password' },
     { key: 'birdnetTopic', title: 'BirdNET MQTT topic', description: 'The plugin subscribes to this topic and its subtopics.', type: 'string', value: DEFAULT_TOPIC },
     { key: 'birdnetCameraMap', title: 'BirdNET source-to-camera map (JSON)', description: 'Optional object mapping BirdNET source names to Scrypted camera IDs.', type: 'textarea', value: '{}' },
+    { key: 'peopleDataDir', title: 'People data folder', description: 'Where People keeps its database and the face model files. Empty: a folder inside the plugin volume. Takes effect after the plugin restarts.', type: 'string' },
     { key: 'apiKey', title: 'Kestrel API key (copy into Home Assistant)', type: 'string', readonly: true },
 ];
 
@@ -246,6 +248,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     // Kestrel's own copies of clips (see clipfiles.ts); created once the store is open.
     private clips?: ClipKeeper;
     private alertChecker?: AlertChecker;
+    // Face recognition for the person visits at the doors (see people-scrypted.ts); started last, and never allowed to stop the rest of the plugin.
+    private people?: ScryptedPeople;
     // The camera list as it was when it was last published: the 30 s refresh only publishes a `camera`
     // event when the list now differs (online, health, drops, latest sighting, names).
     private cameraGate = new ChangeGate();
@@ -373,6 +377,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         this.connectBirdnet();
         this.startTimers();
         await this.refreshCameraStatus();
+        this.people = new ScryptedPeople({ dataDir: this.db.getSetting('peopleDataDir') || join(this.baseDir, 'people'), console: this.console, publish: (type, data) => this.publishEvent(type, data) });
+        await this.people.start().catch(error => this.console.error(`People could not start (the rest of Kestrel is not affected): ${String(error)}`));
     }
 
     private get db(): KestrelStore {
@@ -1438,6 +1444,11 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         const parts = pathname.split('/').filter(Boolean).map(part => decodeURIComponent(part));
         const route = parts.join('/');
         try {
+            if (route === 'people' || route.startsWith('people/')) {
+                if (!this.people) throw Object.assign(new Error('People is not ready'), { status: 503 });
+                await this.people.serve(request, response, parts.slice(1), url.searchParams);
+                return;
+            }
             if (route.startsWith('media/')) {
                 await this.serveMedia(parts[1], parts[2] || '', request, response);
                 return;
@@ -1561,6 +1572,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
 
     async release(): Promise<void> {
         this.released = true;
+        await this.people?.release();
         stopRunningCuts();
         ++this.brokerGeneration;
         for (const listener of this.cameraListeners.values()) listener.removeListener();

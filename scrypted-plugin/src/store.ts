@@ -158,7 +158,7 @@ export interface VisitFilters {
 
 export interface EventItem {
     seq: number;
-    type: 'visit_new' | 'visit_updated' | 'visit_deleted' | 'camera' | 'checker';
+    type: 'visit_new' | 'visit_updated' | 'visit_deleted' | 'camera' | 'checker' | 'person_visit_new' | 'person_visit_updated' | 'person_visit_deleted' | 'people_changed';
     data: unknown;
 }
 export interface EventsResponse {
