@@ -435,8 +435,12 @@ class FakeClient:
         self.calls: list[dict] = []
         self.requests: list[tuple[str, str]] = []
         self.bodies: list[object] = []
+        self.people_requests = 0
 
     async def async_request(self, method: str, path: str, params: dict | None = None, **kwargs: object) -> object:
+        if path == "people/cameras":  # the coordinator asks this beside the poll; it is not part of the scripted event stream
+            self.people_requests += 1
+            return {"cameras": []}
         self.calls.append(dict(params or {}))
         self.requests.append((method, path))
         self.bodies.append(kwargs.get("json"))

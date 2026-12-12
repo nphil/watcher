@@ -28,9 +28,8 @@ Marketplace tracks, stays the same). Owner: Nitin; live system: Scrypted at `192
 | Panel | `cd dashboard && npm install && npm run typecheck && npm test` |
 | Bench | `node --experimental-strip-types --test tools/watcher_bench/test/*.test.mjs` |
 
-On this server the Home Assistant venv is `/data/home/.cache/kestrel-ha-venv` (Home Assistant 2026.12.2). At the commit that renamed the
-project, `python3 -m unittest discover -s tests` already had 10 failures and 2 errors (event announcement, checker notice,
-poll logging, websocket subscription tests) that were not caused by the rename; check the baseline before assuming a failure is yours.
+On this server the Home Assistant venv is `/data/home/.cache/kestrel-ha-venv` (Home Assistant 2026.12.2; the folder keeps its old name).
+All sets above pass at the 2.0.0 commit.
 
 ## Build, deploy, release
 
