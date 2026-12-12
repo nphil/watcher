@@ -10,7 +10,7 @@ import {
     NVR_UNKNOWN_RETENTION_DAYS, ClipResolver, backfillClips, backfillSince, eventsClipStart, nvrClipStart, nvrClipWindow, pollPendingClips,
 } from '../src/clips.ts';
 import { SameMomentTracker, findEventsRecorderClip, normalizedTime } from '../src/seen.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 import { visitPayload } from '../src/track.ts';
 
 const DAY = 86_400_000;
@@ -33,8 +33,8 @@ function visit(id, startedAt, { camera = '88', kind = 'seen', status = 'auto', c
 }
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-clips-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-clips-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store, directory); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }
@@ -190,7 +190,7 @@ test('a video that cannot be measured, or does not fit its name, gives no start;
 // (`probed`). The Events Recorder's clip is named as in the raccoon incident (the recording began 555 ms after the visit and lasted 19 s)
 // and holds `videoMs[file]` of video (20 s unless said otherwise: more than its name says, as real clips do). A cut from the NVR begins
 // 5 s before the visit (the lead the plugin asks for).
-function fakes({ events = {}, videoMs = {}, records = true, nvr = v => ({ ok: true, file: '/NVR/kestrel/clips/88/cut.mp4', startAt: v.startedAt - NVR_LEAD_MS }) } = {}) {
+function fakes({ events = {}, videoMs = {}, records = true, nvr = v => ({ ok: true, file: '/NVR/watcher/clips/88/cut.mp4', startAt: v.startedAt - NVR_LEAD_MS }) } = {}) {
     const calls = [];
     const probed = [];
     const sources = {
@@ -242,7 +242,7 @@ test('an Events Recorder clip is measured once, when it is found, never at the p
 
     const cut = fakes();
     clock.now = T0 + CLIP_NVR_AFTER_MS;
-    assert.deepEqual(await resolverAt(cut.sources, clock).resolvePending(pending()), { verdict: 'ready', file: '/NVR/kestrel/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
+    assert.deepEqual(await resolverAt(cut.sources, clock).resolvePending(pending()), { verdict: 'ready', file: '/NVR/watcher/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
     assert.deepEqual(cut.probed, [], 'the start of a cut follows from the window it was cut for');
 });
 
@@ -276,7 +276,7 @@ test('the NVR is only asked once the visit is overdue, and always after the Even
     calls.length = 0;
     clock.now = T0 + CLIP_NVR_AFTER_MS;
     const verdict = await resolver.resolvePending(pending());
-    assert.deepEqual(verdict, { verdict: 'ready', file: '/NVR/kestrel/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
+    assert.deepEqual(verdict, { verdict: 'ready', file: '/NVR/watcher/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
     assert.deepEqual(calls, ['events:v1', 'records:88', 'nvr:v1'], 'Events Recorder first, then the NVR');
     assert.deepEqual(probed, [], 'a cut from the NVR is not measured');
 });
@@ -332,7 +332,7 @@ test('a visit is given up on only after the NVR also failed, and the NVR gets on
 test('a visit the NVR can cut at the give-up time is ready, not none', async () => {
     const { sources } = fakes();
     const clock = { now: T0 + CLIP_GIVE_UP_MS };
-    assert.deepEqual(await resolverAt(sources, clock).resolvePending(pending()), { verdict: 'ready', file: '/NVR/kestrel/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
+    assert.deepEqual(await resolverAt(sources, clock).resolvePending(pending()), { verdict: 'ready', file: '/NVR/watcher/clips/88/cut.mp4', source: 'nvr', startAt: T0 - NVR_LEAD_MS });
 });
 
 test('"the NVR has no footage" and "no NVR on this camera" end the visit with the reason', async () => {
@@ -377,7 +377,7 @@ test('the backfill takes the same two sources in the same order, with no waiting
     assert.deepEqual(calls, ['events:found']);
     assert.deepEqual(probed, ['/NVR/clips/88/videoclips/found.mp4']);
     calls.length = 0;
-    assert.deepEqual(await resolver.resolveMissing(pending('cut', 2 * DAY)), { verdict: 'ready', file: '/NVR/kestrel/clips/88/cut.mp4', source: 'nvr', startAt: T0 - 2 * DAY - NVR_LEAD_MS });
+    assert.deepEqual(await resolver.resolveMissing(pending('cut', 2 * DAY)), { verdict: 'ready', file: '/NVR/watcher/clips/88/cut.mp4', source: 'nvr', startAt: T0 - 2 * DAY - NVR_LEAD_MS });
     assert.deepEqual(calls, ['events:cut', 'records:88', 'nvr:cut']);
     assert.equal(probed.length, 1, 'a cut from the NVR is not measured');
     const failing = fakes({ nvr: () => ({ ok: false, reason: 'unavailable' }) });
@@ -454,7 +454,7 @@ test('a ready clip says where it came from; clips from before the source was rec
         store.setClip('legacy', 'ready', '/NVR/clips/88/videoclips/old.mp4');
         assert.deepEqual(store.getVisit('legacy').clip, { state: 'ready', expectedReadyAt: null, url: 'media/clip/legacy.mp4', source: 'events' });
         store.saveVisit(visit('cut', T0 + 1));
-        store.setClip('cut', 'ready', '/NVR/kestrel/clips/88/cut.mp4', { source: 'nvr', kept: true, bytes: 1234 });
+        store.setClip('cut', 'ready', '/NVR/watcher/clips/88/cut.mp4', { source: 'nvr', kept: true, bytes: 1234 });
         assert.deepEqual(store.getVisit('cut').clip, { state: 'ready', expectedReadyAt: null, url: 'media/clip/cut.mp4', source: 'nvr' });
         assert.equal(store.getRawVisit('cut').clip_kept, 1);
         assert.equal(store.getRawVisit('cut').clip_bytes, 1234);
@@ -465,7 +465,7 @@ test('a ready clip says where it came from; clips from before the source was rec
         store.setClip('legacy', 'deleted', null);
         assert.deepEqual(store.getVisit('legacy').clip, { state: 'deleted', expectedReadyAt: null }, 'a file that went missing is not a person\'s deletion');
         // Saving the visit again for another reason (a correction) keeps the clip details.
-        store.setClip('cut', 'ready', '/NVR/kestrel/clips/88/cut.mp4', { source: 'nvr', kept: true, bytes: 99 });
+        store.setClip('cut', 'ready', '/NVR/watcher/clips/88/cut.mp4', { source: 'nvr', kept: true, bytes: 99 });
         store.saveVisit({ ...store.getVisit('cut'), species: 'Coyote' });
         assert.equal(store.getVisit('cut').clip.source, 'nvr');
         assert.equal(store.getRawVisit('cut').clip_bytes, 99);
@@ -473,10 +473,10 @@ test('a ready clip says where it came from; clips from before the source was rec
 });
 
 test('a database from before clips had a source gains the columns, and its ready clips read as Events Recorder clips', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-clips-old-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-clips-old-'));
     try {
         const { DatabaseSync } = await import('node:sqlite');
-        const path = join(directory, 'kestrel.sqlite');
+        const path = join(directory, 'watcher.sqlite');
         const old = new DatabaseSync(path);
         old.exec(`CREATE TABLE visits (id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, camera_name TEXT NOT NULL, kind TEXT NOT NULL, started_at INTEGER NOT NULL, species TEXT NOT NULL,
             grp TEXT NOT NULL, status TEXT NOT NULL, score REAL, detection_label TEXT, snapshot_file TEXT, crop_file TEXT, clip_file TEXT, audio_file TEXT,
@@ -485,27 +485,27 @@ test('a database from before clips had a source gains the columns, and its ready
         old.prepare(`INSERT INTO visits (id,camera_id,camera_name,kind,started_at,species,grp,status,clip_file,clip_state,data,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
             .run('old-visit', '88', 'Backyard Camera', 'seen', T0, 'Coyote', 'mammal', 'auto', '/NVR/clips/88/videoclips/old.mp4', 'ready', JSON.stringify(visit('old-visit', T0)), T0);
         old.close();
-        const store = new KestrelStore(path);
+        const store = new WatcherStore(path);
         try {
             const clip = store.getVisit('old-visit').clip;
             assert.equal(clip.state, 'ready');
             assert.equal(clip.source, 'events');
-            assert.equal(store.getRawVisit('old-visit').clip_kept, 0, 'not yet copied into Kestrel\'s store');
+            assert.equal(store.getRawVisit('old-visit').clip_kept, 0, 'not yet copied into Watcher\'s store');
             assert.deepEqual(store.listUnkeptReadyClips().map(row => row.id), ['old-visit']);
         } finally { store.close(); }
     } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-// --- Kestrel's own clip store ----------------------------------------------------------------------------------------------------------
+// --- Watcher's own clip store ----------------------------------------------------------------------------------------------------------
 
 test('a kept clip is /<camera>/<visit>.mp4 under the store, and only files inside the store count as the store\'s', () => {
-    assert.equal(keptClipFile('/NVR/kestrel/clips', '88', 'abc-123'), '/NVR/kestrel/clips/88/abc-123.mp4');
+    assert.equal(keptClipFile('/NVR/watcher/clips', '88', 'abc-123'), '/NVR/watcher/clips/88/abc-123.mp4');
     assert.equal(keptClipFile('/s', '../..', '../etc/passwd'), '/s/.._../.._etc_passwd.mp4', 'names cannot climb out of the store');
-    assert.ok(isInsideStore('/NVR/kestrel/clips', '/NVR/kestrel/clips/88/abc.mp4'));
-    assert.ok(!isInsideStore('/NVR/kestrel/clips', '/NVR/clips/88/videoclips/1_2.mp4'));
-    assert.ok(!isInsideStore('/NVR/kestrel/clips', '/NVR/kestrel/clips/../../clips/88/x.mp4'));
-    assert.ok(!isInsideStore('/NVR/kestrel/clips', '/NVR/kestrel/clips'), 'the store itself is not a clip');
-    assert.ok(!isInsideStore('/NVR/kestrel/clips', '/NVR/kestrel/clips-other/88/x.mp4'));
+    assert.ok(isInsideStore('/NVR/watcher/clips', '/NVR/watcher/clips/88/abc.mp4'));
+    assert.ok(!isInsideStore('/NVR/watcher/clips', '/NVR/clips/88/videoclips/1_2.mp4'));
+    assert.ok(!isInsideStore('/NVR/watcher/clips', '/NVR/watcher/clips/../../clips/88/x.mp4'));
+    assert.ok(!isInsideStore('/NVR/watcher/clips', '/NVR/watcher/clips'), 'the store itself is not a clip');
+    assert.ok(!isInsideStore('/NVR/watcher/clips', '/NVR/watcher/clips-other/88/x.mp4'));
 });
 
 // A keeper over a real store and real files in a temp directory.
@@ -527,7 +527,7 @@ async function withKeeper(run, options = {}) {
     });
 }
 
-test('copy-on-ready: an Events Recorder clip is copied into Kestrel\'s store, the original is left alone, and the visit points at the copy', async () => {
+test('copy-on-ready: an Events Recorder clip is copied into Watcher\'s store, the original is left alone, and the visit points at the copy', async () => {
     await withKeeper(async ({ store, keeper, root, announced, eventsClip }) => {
         store.saveVisit(visit('v1', T0, { clip: { state: 'pending', expectedReadyAt: T0 + 45_000 } }));
         const original = await eventsClip('a', 4321);
@@ -753,7 +753,7 @@ function pollerFor({ store, keeper, clock, sources, options = {} }) {
     };
 }
 
-test('a new visit gets the Events Recorder\'s clip when it appears: kept in Kestrel\'s store, source "events", the NVR never asked', async () => {
+test('a new visit gets the Events Recorder\'s clip when it appears: kept in Watcher\'s store, source "events", the NVR never asked', async () => {
     await withKeeper(async ({ store, keeper, root, eventsClip, announced }) => {
         store.saveVisit(visit('v1', T0, { clip: { state: 'pending', expectedReadyAt: T0 + 45_000 } }));
         store.appendTrackFrames('v1', [{ t: T0 + 100, boxes: [{ x: 0.45, y: 0.77, w: 0.06, h: 0.13, className: 'animal', score: 0.82 }] }]);
@@ -771,7 +771,7 @@ test('a new visit gets the Events Recorder\'s clip when it appears: kept in Kest
         const stored = store.getVisit('v1');
         assert.deepEqual(stored.clip, { state: 'ready', expectedReadyAt: T0 + 45_000, url: 'media/clip/v1.mp4', source: 'events' });
         const row = store.getRawVisit('v1');
-        assert.equal(row.clip_file, join(root, '88', 'v1.mp4'), 'Kestrel\'s own copy is what the visit serves');
+        assert.equal(row.clip_file, join(root, '88', 'v1.mp4'), 'Watcher\'s own copy is what the visit serves');
         assert.equal(row.clip_kept, 1);
         assert.equal(row.clip_start_at, eventsStartAt(T0), 'the start worked out from the Events Recorder\'s clip is kept with it');
         assert.equal(visitPayload(store.getVisit('v1'), store).detections.clipStartAt, eventsStartAt(T0), 'and it is what the boxes are drawn from');
@@ -944,7 +944,7 @@ test('delete "not an animal": visits marked not an animal or can\'t tell lose th
 const RETAIN_NOW = 1_800_000_000_000;
 const RETAIN_DAY = 24 * 60 * 60 * 1000;
 
-test('retention: Kestrel\'s copy of the clip of a visit nobody confirmed is deleted once the visit is more than 90 days old, exactly like a delete on request but by "retention"', async () => {
+test('retention: Watcher\'s copy of the clip of a visit nobody confirmed is deleted once the visit is more than 90 days old, exactly like a delete on request but by "retention"', async () => {
     await withKeeper(async context => {
         const { store, keeper, announced, root } = context;
         await seedKept(context, [
@@ -987,7 +987,7 @@ test('retention: the cut-off is 90 days to the millisecond, and a visit that is 
     }, { now: () => RETAIN_NOW });
 });
 
-test('retention only deletes Kestrel\'s own copies: a clip that is still another plugin\'s file is left alone', async () => {
+test('retention only deletes Watcher\'s own copies: a clip that is still another plugin\'s file is left alone', async () => {
     await withKeeper(async context => {
         const { store, keeper, eventsClip } = context;
         store.saveVisit(visit('foreign', RETAIN_NOW - 120 * RETAIN_DAY));
@@ -1020,7 +1020,7 @@ test('retention can run again and again, a visit confirmed in the meantime keeps
     }, { now: () => RETAIN_NOW });
 });
 
-test('delete never removes a file that is not Kestrel\'s own, and leaves a clip alone when its file cannot be removed', async () => {
+test('delete never removes a file that is not Watcher\'s own, and leaves a clip alone when its file cannot be removed', async () => {
     await withKeeper(async context => {
         const { store, keeper, root, warnings, eventsClip } = context;
         // 1. A ready clip that is still the Events Recorder's file (the copy has not happened yet).
@@ -1071,7 +1071,7 @@ test('delete requests: exactly one of visitIds, olderThan or reason, and anythin
 
 // --- What the store holds ---------------------------------------------------------------------------------------------------------------
 
-test('storage: the clips Kestrel holds, how big they are, how old the oldest is, and how many belong to visits nobody confirmed or that are not animals', async () => {
+test('storage: the clips Watcher holds, how big they are, how old the oldest is, and how many belong to visits nobody confirmed or that are not animals', async () => {
     await withKeeper(async context => {
         const { store, keeper, eventsClip } = context;
         assert.deepEqual(store.clipStorage(), { count: 0, bytes: 0, oldestAt: null, byReason: { notAnimal: { count: 0, bytes: 0 }, unconfirmed: { count: 0, bytes: 0 } } });
@@ -1118,7 +1118,7 @@ test('budget: pruning to a tiny budget removes old photos but never a kept clip,
         const inside = join(media, 'clip', 'kept-inside.mp4');
         await writeFile(inside, Buffer.alloc(50_000));
         store.setClip('kept-inside', 'ready', inside, { source: 'nvr', kept: true, bytes: 50_000 });
-        // An Events Recorder clip linked from inside the media directory is NOT exempt (it is not Kestrel's copy).
+        // An Events Recorder clip linked from inside the media directory is NOT exempt (it is not Watcher's copy).
         store.saveVisit(visit('foreign-inside', T0 + 2));
         const foreign = join(media, 'clip', 'foreign-inside.mp4');
         await writeFile(foreign, Buffer.alloc(100));
@@ -1162,7 +1162,7 @@ function firstPixel(file) {
 }
 
 test('cutting: the lead-in the NVR adds before the requested start is trimmed, the result is H.264 mp4 with the index up front', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-cut-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-cut-test-'));
     try {
         const recording = join(directory, 'recording.mp4');
         makeRecording(recording, { audio: true });
@@ -1192,7 +1192,7 @@ test('cutting: the lead-in the NVR adds before the requested start is trimmed, t
 });
 
 test('cutting: when the NVR had less footage than the window asked for, the clip is as long as the footage and starts later than the window', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-cut-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-cut-test-'));
     try {
         const recording = join(directory, 'recording.mp4');
         makeRecording(recording, { audio: false });
@@ -1210,7 +1210,7 @@ test('cutting: when the NVR had less footage than the window asked for, the clip
 });
 
 test('measuring a clip: the length of its video, and 0 for anything ffmpeg cannot read', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-measure-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-measure-test-'));
     try {
         const recording = join(directory, 'recording.mp4');
         makeRecording(recording, { audio: true });             // 20 s of picture and a 20 s tone
@@ -1247,7 +1247,7 @@ test('the encode uses the frame rate measured from the recording, as a constant 
 });
 
 test('cutting: a recording that is not 25 fps comes out at its own frame rate', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-cut-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-cut-test-'));
     try {
         const recording = join(directory, 'twenty.mkv');
         const made = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=20:duration=20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', recording], { encoding: 'utf8' });
@@ -1262,7 +1262,7 @@ test('cutting: a recording that is not 25 fps comes out at its own frame rate', 
 });
 
 test('cutting: a recording without usable sound gives a silent clip, and one that cannot be read gives a failure and leaves nothing behind', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-cut-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-cut-test-'));
     try {
         const recording = join(directory, 'recording.mp4');
         makeRecording(recording, { audio: false });
@@ -1284,7 +1284,7 @@ test('cutting: a recording without usable sound gives a silent clip, and one tha
 });
 
 test('releasing the plugin stops a cut that is still running, and leaves no file behind', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-cut-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-cut-test-'));
     try {
         const destination = join(directory, 'store', '88', 'endless.mp4');
         // A test picture that never ends: the copy would run for ever.
@@ -1299,7 +1299,7 @@ test('releasing the plugin stops a cut that is still running, and leaves no file
 });
 
 test('leftovers of a cut the plugin did not live to finish are removed once they are old, and nothing else is', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-partials-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-partials-test-'));
     try {
         await mkdir(join(directory, '88'), { recursive: true });
         const write = async (name, ageMs) => {

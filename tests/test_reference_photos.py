@@ -325,7 +325,7 @@ class MemoryTests(PhotoTestCase):
         self.clock += 40
         self.assertEqual((await service.async_resolve("Carolina Wren")).photo.source, "inaturalist")
         await service.async_stop()
-        self.assertEqual(list(DISK["kestrel.reference_photos"]["entries"]), ["carolina wren"])
+        self.assertEqual(list(DISK["watcher.reference_photos"]["entries"]), ["carolina wren"])
 
     async def test_an_answer_made_while_a_better_source_was_down_is_asked_again_after_an_hour(self) -> None:
         self.session.route("GET", BN_INFO, FakeResponse(404))
@@ -373,7 +373,7 @@ class MemoryTests(PhotoTestCase):
         good = photos.Photo("inaturalist", "Jake", "CC0", "https://www.inaturalist.org/photos/5", "https://static.inaturalist.org/photos/5/large.jpeg", "jpeg")
         entry = {"name": "Good Bird", "scientific": None, "checked": T0, "exact": True, "photo": good.to_json()}
         bn = photos.Photo("birdnet-go", "", "", "", "", "").to_json()
-        DISK["kestrel.reference_photos"] = {"entries": {
+        DISK["watcher.reference_photos"] = {"entries": {
             "good bird": entry,
             "wrong key": entry,
             "bad host": {**entry, "name": "Bad Host", "photo": {**good.to_json(), "image": "https://evil.example/5.jpeg"}},
@@ -667,7 +667,7 @@ class PatienceTests(PhotoTestCase):
 
 class RouteTests(PhotoTestCase):
     def view(self) -> object:
-        return media_module.KestrelMediaView(self.hass)
+        return media_module.WatcherMediaView(self.hass)
 
     def request(self) -> types.SimpleNamespace:
         return types.SimpleNamespace(headers={})
@@ -725,10 +725,10 @@ class RouteTests(PhotoTestCase):
         service = self.service()
         sign = lambda payload: websocket_module._sign_media_paths(self.hass, payload, "token-1")  # noqa: E731
         offered = sign({"species": "Spring Peeper", "hasPhoto": False})
-        self.assertEqual(offered["referenceImage"], "/api/kestrel/media/species_ref/Spring%20Peeper?authSig=FAKE")
-        self.assertEqual(offered["referenceImageInfoUrl"], "/api/kestrel/media/species_ref_info/Spring%20Peeper?authSig=FAKE")
+        self.assertEqual(offered["referenceImage"], "/api/watcher/media/species_ref/Spring%20Peeper?authSig=FAKE")
+        self.assertEqual(offered["referenceImageInfoUrl"], "/api/watcher/media/species_ref_info/Spring%20Peeper?authSig=FAKE")
         self.assertNotIn("referenceImage", sign({"species": "Spring Peeper", "hasPhoto": True}))
-        self.assertEqual(sign({"species": "Cooper's Hawk", "hasPhoto": False})["referenceImage"], "/api/kestrel/media/species_ref/Cooper%27s%20Hawk?authSig=FAKE")
+        self.assertEqual(sign({"species": "Cooper's Hawk", "hasPhoto": False})["referenceImage"], "/api/watcher/media/species_ref/Cooper%27s%20Hawk?authSig=FAKE")
 
         self.hass.data[DOMAIN]["birdnet_species_map"] = {}
         self.session.route("GET", TAXA, FakeResponse(200, {"results": []}))

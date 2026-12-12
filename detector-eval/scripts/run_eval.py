@@ -6,7 +6,7 @@
 modes:
   nvr    crops the NVR would produce (data/cache/gating, run scripts/run_gating.py first), squashed to model input
   oracle crop the NVR would produce if its motion box were exactly the ground-truth box (positives only)
-  full   whole frame, letterboxed to model input (what a Kestrel-side / full-frame pass would see)
+  full   whole frame, letterboxed to model input (what a Watcher-side / full-frame pass would see)
   tile   native-resolution 640 px tiles (25 % overlap) over the whole frame (side-process second look, costly)
   nvr_noband / nvr_nofloor  NVR crops with the 10 % edge band / the motion size floor removed (see lib/evallib/nvr.py)
 Output: data/cache/det/<cand>__<mode>.jsonl   (resumable: finished keys are skipped)
@@ -110,7 +110,7 @@ def main():
         print(r.stdout.strip(), r.stderr.strip()[-500:])
     elif a.provider == "docker":
         # one foreground `docker run --rm` per batch, under the shared host lock, 4 GB / 4 CPU caps, repo mounted read-only
-        HOSTROOT = "/mnt/nvme/appdata/cody/home/kestrel/detector-eval"
+        HOSTROOT = "/mnt/nvme/appdata/cody/home/watcher/detector-eval"
         os.makedirs(os.path.join(CACHE, "out"), exist_ok=True)
         tag = f"{a.cand}__{a.mode}__{os.getpid()}"
         rj = []

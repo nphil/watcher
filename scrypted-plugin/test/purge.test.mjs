@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 // Fresh start for heard recordings: everything HEARD before a cutoff goes, nothing else does.
 
@@ -19,8 +19,8 @@ function visit(id, kind, species, startedAt, extra = {}) {
 }
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-purge-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-purge-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }

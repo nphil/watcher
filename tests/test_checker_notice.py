@@ -19,7 +19,7 @@ from ha_stubs import (
     NOTIFICATIONS,
     STORAGE_KEY,
     HomeAssistant,
-    KestrelApiError,
+    WatcherApiError,
     attach,
     const_module,
     event,
@@ -30,8 +30,8 @@ from ha_stubs import (
     websocket_module,
 )
 
-checker_notice = importlib.import_module("kestrel_pkg.checker_notice")
-client_module = importlib.import_module("kestrel_pkg.client")
+checker_notice = importlib.import_module("watcher_pkg.checker_notice")
+client_module = importlib.import_module("watcher_pkg.client")
 AT = 1_800_000_000_000
 PASSED = {"real": 34, "notAnimal": 41, "dates": 12, "held": 19}
 
@@ -43,8 +43,8 @@ def checker_event(kind: str, camera: dict = FRONT, *, at: int = AT, **extra: obj
 class NoticeTextTests(unittest.TestCase):
     def test_turning_on_says_what_it_was_tested_on_where_the_held_alerts_are_and_how_to_turn_it_off(self) -> None:
         notice = checker_notice.checker_notice_from_event(checker_event("activated", passed=PASSED))
-        self.assertEqual(notice.notification_id, "kestrel_checker_55")
-        self.assertEqual(notice.title, "Kestrel: alert checker is on for Front Door Camera")
+        self.assertEqual(notice.notification_id, "watcher_checker_55")
+        self.assertEqual(notice.title, "Watcher: alert checker is on for Front Door Camera")
         for part in ("12 days", "all 34 real animals", "19 of 41 false alarms", "check-up", "switches itself off", "Settings, then the camera, then Alert checker"):
             self.assertIn(part, notice.message)
 
@@ -60,14 +60,14 @@ class NoticeTextTests(unittest.TestCase):
 
     def test_dropping_back_says_a_real_animal_was_held_and_that_it_must_pass_a_new_test(self) -> None:
         notice = checker_notice.checker_notice_from_event(checker_event("dropped_back", BACK, reason="real_miss", visitId="v9"))
-        self.assertEqual(notice.notification_id, "kestrel_checker_88")
-        self.assertEqual(notice.title, "Kestrel: alert checker paused for Backyard Camera")
+        self.assertEqual(notice.notification_id, "watcher_checker_88")
+        self.assertEqual(notice.title, "Watcher: alert checker paused for Backyard Camera")
         for part in ("real animal", "switched itself off", "back to how they were", "new test"):
             self.assertIn(part, notice.message)
 
     def test_clearing_takes_the_notification_away_and_names_none(self) -> None:
         notice = checker_notice.checker_notice_from_event(checker_event("cleared"))
-        self.assertEqual((notice.notification_id, notice.title, notice.message), ("kestrel_checker_55", None, None))
+        self.assertEqual((notice.notification_id, notice.title, notice.message), ("watcher_checker_55", None, None))
 
     def test_a_camera_without_a_name_is_called_by_its_id_and_anything_unusable_is_ignored(self) -> None:
         nameless = checker_event("activated", passed=PASSED)
@@ -95,8 +95,8 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
 
     async def run_script(self, script: list) -> tuple[object, object, object]:
         coordinator = new_coordinator(script)
-        front = event_module.KestrelAnimalEvent(coordinator, FRONT)
-        heard = event_module.KestrelHeardAnimalEvent(coordinator)
+        front = event_module.WatcherAnimalEvent(coordinator, FRONT)
+        heard = event_module.WatcherHeardAnimalEvent(coordinator)
         attach(coordinator, front, heard)
         await run_poll_loop(coordinator)
         return coordinator, front, heard
@@ -105,7 +105,7 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
         coordinator, front, heard = await self.run_script([
             {"seq": 1, "events": [checker_event("activated", FRONT, passed=PASSED), checker_event("activated", BACK, passed=PASSED), event("visit_new", seen("r1", "Raccoon"))]},
         ])
-        self.assertEqual([entry["notification_id"] for entry in NOTIFICATIONS], ["kestrel_checker_55", "kestrel_checker_88"])
+        self.assertEqual([entry["notification_id"] for entry in NOTIFICATIONS], ["watcher_checker_55", "watcher_checker_88"])
         self.assertIn("Front Door Camera", NOTIFICATIONS[0]["message"])
         self.assertEqual([attributes["visit_id"] for _, attributes in front.fired], ["r1"], "only the real sighting is an event")
         self.assertEqual(heard.fired, [])
@@ -128,8 +128,8 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
             {"seq": 4, "events": [checker_event("cleared", FRONT, at=AT + 2000)]},  # a replay of the same clearing
         ])
         self.assertEqual([(entry["notification_id"], entry["title"].split(" for ")[0]) for entry in NOTIFICATIONS], [
-            ("kestrel_checker_55", "Kestrel: alert checker is on"), ("kestrel_checker_55", "Kestrel: alert checker paused")])
-        self.assertEqual(DISMISSED, ["kestrel_checker_55"])
+            ("watcher_checker_55", "Watcher: alert checker is on"), ("watcher_checker_55", "Watcher: alert checker paused")])
+        self.assertEqual(DISMISSED, ["watcher_checker_55"])
 
     async def test_what_the_plugin_already_held_on_the_first_run_is_adopted_not_announced(self) -> None:
         DISK.clear()
@@ -138,7 +138,7 @@ class AnnouncementTests(unittest.IsolatedAsyncioTestCase):
             {"seq": 40, "events": backlog},  # the one-off request for the plugin's current log
             {"seq": 41, "events": [checker_event("dropped_back", FRONT, at=AT + 5000, reason="real_miss"), checker_event("activated", FRONT, at=AT, passed=PASSED)]},
         ])
-        self.assertEqual([entry["title"] for entry in NOTIFICATIONS], ["Kestrel: alert checker paused for Front Door Camera"])
+        self.assertEqual([entry["title"] for entry in NOTIFICATIONS], ["Watcher: alert checker paused for Front Door Camera"])
         self.assertEqual(front.fired, [])
         self.assertIn(f"checker:activated:55:{AT}", DISK[STORAGE_KEY]["ids"])
         await coordinator.async_stop()
@@ -168,10 +168,10 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         return connection
 
     async def test_correct_and_confirm_carry_the_revision_and_say_nothing_extra_without_one(self) -> None:
-        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "Raccoon", "crop_revision": 2})
-        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "Raccoon"})
-        await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "s1", "also_heard": True, "crop_revision": 0})
-        await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "s1"})
+        await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "s1", "species": "Raccoon", "crop_revision": 2})
+        await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "s1", "species": "Raccoon"})
+        await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "s1", "also_heard": True, "crop_revision": 0})
+        await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "s1"})
         self.assertEqual(self.requests, [
             ("POST", "visits/s1/correct", {"species": "Raccoon", "cropRevision": 2}),
             ("POST", "visits/s1/correct", {"species": "Raccoon"}),
@@ -180,19 +180,19 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         ])
 
     async def test_a_bulk_answer_says_so_to_the_plugin_and_an_ordinary_one_does_not(self) -> None:
-        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "not_animal", "bulk": True})
-        await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "s1", "bulk": True})
+        await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "s1", "species": "not_animal", "bulk": True})
+        await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "s1", "bulk": True})
         self.assertEqual(self.requests, [
             ("POST", "visits/s1/correct", {"species": "not_animal", "bulk": True}),
             ("POST", "visits/s1/confirm", {"bulk": True}),
         ])
 
     async def test_a_refusal_because_the_picture_changed_arrives_as_a_conflict_and_other_failures_keep_their_codes(self) -> None:
-        self.refuse = KestrelApiError("Kestrel returned HTTP 409", status=409)
-        connection = await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "s1", "species": "Raccoon", "crop_revision": 1})
+        self.refuse = WatcherApiError("Watcher returned HTTP 409", status=409)
+        connection = await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "s1", "species": "Raccoon", "crop_revision": 1})
         self.assertEqual([code for _, code, _ in connection.errors], ["conflict"])
         for status, code in ((404, "not_found"), (401, "invalid_auth"), (500, "api_error"), (None, "api_error")):
-            self.assertEqual(client_module.KestrelApiError("x", status=status).code, code)
+            self.assertEqual(client_module.WatcherApiError("x", status=status).code, code)
 
 
 if __name__ == "__main__":

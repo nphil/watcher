@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Kestrel release gate: measures the panel against the standing requirements and exits non-zero when one fails.
+ * Watcher release gate: measures the panel against the standing requirements and exits non-zero when one fails.
  *
  *   node dev/perf-check.mjs                       real panel through Home Assistant, every device size
  *   node dev/perf-check.mjs --sizes phone,laptop   only some sizes
  *   node dev/perf-check.mjs --target harness       the mini Home Assistant of dev/serve.mjs (no Home Assistant, no secrets;
- *                                                  needs `node dev/build.mjs` once; opens <server>/kestrel/live?theme=flat-light)
+ *                                                  needs `node dev/build.mjs` once; opens <server>/watcher/live?theme=flat-light)
  *
  * The panel is built on the lucent-ha toolkit, so everything is found through the shell and its parts: the app shell
- * (`kestrel-lu-app-shell`, whose attributes `data-lu-profile`, `data-lu-short`, `data-lu-nav` say which device layout
- * shows), its nav (`a.item`), the view stack (`div[data-view]`), the species sheet and the "Wrong?" picker (`kestrel-lu-sheet`).
+ * (`watcher-lu-app-shell`, whose attributes `data-lu-profile`, `data-lu-short`, `data-lu-nav` say which device layout
+ * shows), its nav (`a.item`), the view stack (`div[data-view]`), the species sheet and the "Wrong?" picker (`watcher-lu-sheet`).
  * The page itself scrolls (the shell does not), and views that were left stay in the page switched off, so every
  * lookup goes to the view that is showing.
  *
@@ -54,7 +54,7 @@
  * --token-file FILE (default /data/home/tmp/ha-token)  --sizes a,b  --throttle N  --out DIR  --no-shots  --json
  * --retries N (default 1): a size that fails is measured again and the better run is kept, because a busy
  * machine inflates timings; the report records the host load and a CPU probe so a noisy run can be recognised.
- * On the real panel the NEWEST LOCAL bundle of custom_components/kestrel/frontend is served by request interception
+ * On the real panel the NEWEST LOCAL bundle of custom_components/watcher/frontend is served by request interception
  * unless --installed. Never prints or stores the Home Assistant token.
  */
 import { chromium } from "playwright-core";
@@ -72,15 +72,15 @@ const argv = process.argv.slice(2);
 const flag = (name, fallback = undefined) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : (argv[i + 1]?.startsWith("--") || argv[i + 1] === undefined ? true : argv[i + 1]); };
 const opts = {
   target: flag("target", "ha"),
-  base: flag("base", process.env.KESTREL_BASE ?? "http://127.0.0.1:8124"),
-  cdp: flag("cdp", process.env.KESTREL_CDP),
+  base: flag("base", process.env.WATCHER_BASE ?? "http://127.0.0.1:8124"),
+  cdp: flag("cdp", process.env.WATCHER_CDP),
   bundle: flag("bundle"),
   installed: argv.includes("--installed"),
   theme: flag("theme", "flat-light"),
-  tokenFile: flag("token-file", process.env.KESTREL_TOKEN_FILE ?? "/data/home/tmp/ha-token"),
+  tokenFile: flag("token-file", process.env.WATCHER_TOKEN_FILE ?? "/data/home/tmp/ha-token"),
   sizes: flag("sizes") ? String(flag("sizes")).split(",") : null,
   throttle: flag("throttle") ? Number(flag("throttle")) : null,
-  out: flag("out", "/tmp/kestrel-perf"),
+  out: flag("out", "/tmp/watcher-perf"),
   shots: !argv.includes("--no-shots"),
   retries: flag("retries") ? Number(flag("retries")) : 1,
   // Groups to measure (default all): open, layout, press, sheet, picker, tabs, scroll, media, keys. A quick loop on one gate does not need the rest.
@@ -135,13 +135,13 @@ function installProbe() {
   // Found once, then reused: searching every shadow root of Home Assistant on each call would skew timings.
   const host = () => {
     if (probe.hostEl?.isConnected) return probe.hostEl;
-    probe.hostEl = deep(document, "kestrel-panel")[0] ?? deep(document, "kestrel-cameras")[0] ?? null;
+    probe.hostEl = deep(document, "watcher-panel")[0] ?? deep(document, "watcher-cameras")[0] ?? null;
     return probe.hostEl;
   };
   probe.host = host;
   const panelRoot = () => host()?.shadowRoot ?? null;
-  probe.shell = () => panelRoot()?.querySelector("kestrel-lu-app-shell") ?? null;
-  probe.stack = () => panelRoot()?.querySelector("kestrel-lu-view-stack") ?? null;
+  probe.shell = () => panelRoot()?.querySelector("watcher-lu-app-shell") ?? null;
+  probe.stack = () => panelRoot()?.querySelector("watcher-lu-view-stack") ?? null;
   /** The page of the view stack that is showing (or the named one, which may be switched off). */
   probe.view = (id) => { const stack = probe.stack(); return stack ? stack.querySelector(`:scope > [data-view="${id ?? stack.current}"]`) : null; };
   /** On screen now: connected, not switched off by the view stack (inert), not skipped by content-visibility, has a box. */
@@ -151,14 +151,14 @@ function installProbe() {
   probe.nav = () => {
     if (navEl?.isConnected) return navEl;
     const shell = probe.shell();
-    navEl = shell?.shadowRoot ? deep(shell.shadowRoot, "kestrel-lu-nav")[0] ?? null : null;
+    navEl = shell?.shadowRoot ? deep(shell.shadowRoot, "watcher-lu-nav")[0] ?? null : null;
     return navEl;
   };
   probe.navItem = (id) => probe.nav()?.shadowRoot?.querySelector(`a.item[href$="/${id}"]`) ?? null;
   /** `species` is inside the species sheet component (which exists only while a species is open or closing); the others sit in the panel. */
   probe.sheet = (layer) => layer === "species"
-    ? panelRoot()?.querySelector("kestrel-species-sheet")?.shadowRoot?.querySelector('kestrel-lu-sheet[layer="species"]') ?? null
-    : panelRoot()?.querySelector(`kestrel-lu-sheet[layer="${layer}"]`) ?? null;
+    ? panelRoot()?.querySelector("watcher-species-sheet")?.shadowRoot?.querySelector('watcher-lu-sheet[layer="species"]') ?? null
+    : panelRoot()?.querySelector(`watcher-lu-sheet[layer="${layer}"]`) ?? null;
   /** The sheet's drawn surface: the native engine's panel, or whatever dialog Home Assistant's engine has open. */
   probe.sheetBox = (sheet) => {
     const sr = sheet?.shadowRoot;
@@ -218,7 +218,7 @@ function installProbe() {
     // Long animation frames say which scripts ran, so the panel's own cost can be told apart from Home Assistant's and Scrypted's.
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        const ours = (script) => /kestrel/i.test(script.sourceURL ?? "");
+        const ours = (script) => /watcher/i.test(script.sourceURL ?? "");
         const own = entry.scripts.filter(ours).reduce((sum, script) => sum + script.duration, 0);
         const foreign = entry.scripts.filter((script) => !ours(script)).reduce((sum, script) => sum + script.duration, 0);
         // Style, layout and paint belong to the panel unless someone else's scripts were changing the page in the same frame.
@@ -235,7 +235,7 @@ function installProbe() {
     probe.marks.panel ??= performance.now();
     const view = probe.view();
     if (!view) return;
-    const loading = view.querySelector('kestrel-lu-state[kind="loading"]');
+    const loading = view.querySelector('watcher-lu-state[kind="loading"]');
     if (probe.marks.skeleton === undefined && loading) {
       probe.marks.skeleton = performance.now();
       // A loading state that draws almost nothing is the "lone spinner" the panel must never show.
@@ -253,7 +253,7 @@ async function serveHarness() {
 }
 
 function newestBundle() {
-  const dir = join(root, "../custom_components/kestrel/frontend");
+  const dir = join(root, "../custom_components/watcher/frontend");
   const files = readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => join(dir, f));
   return files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
@@ -271,7 +271,7 @@ async function openContext(browser, size, harnessUrl) {
     }, [token, opts.base, Boolean(size.hideSidebar)]);
     if (!opts.installed) {
       const body = readFileSync(opts.bundle ?? newestBundle());
-      await context.route("**/kestrel-static/kestrel.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
+      await context.route("**/watcher-static/watcher.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
     }
   }
   const page = await context.newPage();
@@ -282,7 +282,7 @@ async function openContext(browser, size, harnessUrl) {
   page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text().slice(0, 200)); });
   page.on("response", (r) => { if (r.status() >= 400 && !r.url().endsWith("/favicon.ico") && !(r.status() === 404 && r.url().includes("/media/live/")) && !/\/(api\/websocket|auth\/)/.test(r.url())) errors.push(`${r.status()} ${new URL(r.url()).pathname.slice(0, 80)}${r.request().resourceType() === "media" ? " (asked for by an audio/video element)" : ""}`); });
   // Scrypted's live cards reject with the bare string "closed" (no Error, no stack) when they are torn down while still
-  // connecting; Kestrel only ever throws Errors, so those are counted and reported, but they are not the panel's failure.
+  // connecting; Watcher only ever throws Errors, so those are counted and reported, but they are not the panel's failure.
   const foreign = [];
   page.on("pageerror", (e) => {
     if (!e.name && !e.stack && String(e.message) === "closed") foreign.push("closed");
@@ -295,7 +295,7 @@ async function openContext(browser, size, harnessUrl) {
 async function gotoPanel(ctx, view = "live", { cold = false } = {}) {
   const { page, size } = ctx;
   if (opts.target === "harness") {
-    const url = new URL(`/kestrel/${view}`, ctx.harnessUrl);
+    const url = new URL(`/watcher/${view}`, ctx.harnessUrl);
     url.searchParams.set("theme", opts.theme);
     if (size.hideSidebar) url.searchParams.set("sidebar", "always_hidden");
     // The panel keeps a saved copy of its lists in localStorage (the toolkit's swr cache); a cold open has none.
@@ -303,7 +303,7 @@ async function gotoPanel(ctx, view = "live", { cold = false } = {}) {
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
   } else {
     if (cold) await page.goto(`${opts.base}/auth/authorize`, { waitUntil: "domcontentloaded" }).then(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("lucent-ha.swr.")).forEach((k) => localStorage.removeItem(k)))).catch(() => undefined);
-    await page.goto(`${opts.base}/kestrel/${view}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${opts.base}/watcher/${view}`, { waitUntil: "domcontentloaded" });
   }
   await page.waitForFunction(() => window.__kp?.marks.content !== undefined, null, { timeout: 45000 });
   await wearTheme(page);
@@ -411,10 +411,10 @@ async function pressOnce(ctx, name, find) {
 
 const NAV = (id) => `(k) => k.navItem('${id}')`;
 /** The "Open in Scrypted" link in the app bar (every device has it on Live; the keyboard-shortcuts button only shows with a mouse). */
-const BAR_BUTTON = `(k) => k.host().shadowRoot.querySelector('kestrel-lu-button[label="Open in Scrypted"]')?.shadowRoot.querySelector('.button')`;
+const BAR_BUTTON = `(k) => k.host().shadowRoot.querySelector('watcher-lu-button[label="Open in Scrypted"]')?.shadowRoot.querySelector('.button')`;
 /** A button of the visit page, found by its label. */
-const VISIT_BUTTON = (label) => `(k) => k.view('visit')?.querySelector(${JSON.stringify(`kestrel-lu-button[label="${label}"]`)})?.shadowRoot.querySelector('.button')`;
-const SIGHTING_CHIP = `(k) => k.view('live')?.querySelector('kestrel-lu-chip[interactive]')?.shadowRoot.querySelector('button.chip')`;
+const VISIT_BUTTON = (label) => `(k) => k.view('visit')?.querySelector(${JSON.stringify(`watcher-lu-button[label="${label}"]`)})?.shadowRoot.querySelector('.button')`;
+const SIGHTING_CHIP = `(k) => k.view('live')?.querySelector('watcher-lu-chip[interactive]')?.shadowRoot.querySelector('button.chip')`;
 
 /** The most a press may cost over an inert press before it counts as the control's doing (doubled on a 4x-throttled
  * CPU, like the tab budgets: the same few milliseconds of real work last four times longer there). */
@@ -443,7 +443,7 @@ async function pressRows(ctx, view) {
     rows.push(await press(ctx, "tab", NAV("wildlife")));
   } else if (view === "wildlife") {
     rows.push(await press(ctx, "species tile", `(k) => k.view('wildlife')?.querySelector('button.species-tile')`));
-    rows.push(await press(ctx, "filter option", `(k) => [...k.view('wildlife').querySelector('kestrel-lu-segmented').shadowRoot.querySelectorAll('[role=radio]')].find((r) => r.getAttribute('aria-checked') !== 'true')`));
+    rows.push(await press(ctx, "filter option", `(k) => [...k.view('wildlife').querySelector('watcher-lu-segmented').shadowRoot.querySelectorAll('[role=radio]')].find((r) => r.getAttribute('aria-checked') !== 'true')`));
     rows.push(await press(ctx, "tab", NAV("live")));
   } else if (view === "visit") {
     rows.push(await press(ctx, "back arrow", `(k) => k.shell()?.shadowRoot.querySelector('button.back')`));
@@ -452,9 +452,9 @@ async function pressRows(ctx, view) {
   } else if (view === "sheet") {
     const sheet = `k.sheet('species')`;
     const inert = SHEET_INERT("species");
-    rows.push(await press(ctx, "video thumbnail", `(k) => ${sheet}?.querySelector('kestrel-lu-media-rail')?.shadowRoot.querySelector('.item')`, inert));
-    rows.push(await press(ctx, "play button", `(k) => ${sheet}?.querySelector('kestrel-recording-list')?.shadowRoot.querySelector('.play:not(:disabled)')`, inert));
-    rows.push(await press(ctx, "recording row", `(k) => ${sheet}?.querySelector('kestrel-recording-list')?.shadowRoot.querySelector('.open')`, inert));
+    rows.push(await press(ctx, "video thumbnail", `(k) => ${sheet}?.querySelector('watcher-lu-media-rail')?.shadowRoot.querySelector('.item')`, inert));
+    rows.push(await press(ctx, "play button", `(k) => ${sheet}?.querySelector('watcher-recording-list')?.shadowRoot.querySelector('.play:not(:disabled)')`, inert));
+    rows.push(await press(ctx, "recording row", `(k) => ${sheet}?.querySelector('watcher-recording-list')?.shadowRoot.querySelector('.open')`, inert));
     const closeRow = await press(ctx, "close button", `(k) => k.sheetClose(${sheet})`, inert);
     // With Home Assistant's own dialog (ha-adaptive-dialog) the close button is Home Assistant's element: its pressed look lives in its
     // own shadow roots, which the press probe does not read, so it cannot be judged here.
@@ -472,7 +472,7 @@ async function pressRows(ctx, view) {
 async function tabTimes(ctx) {
   const { page } = ctx;
   const allowance = ctx.throttle >= 4 ? 2 : 1;
-  const marker = { live: "kestrel-lu-grid[kind=camera] .camera-name", wildlife: "kestrel-lu-grid[kind=species] .species-name", insights: ".health-tile" };
+  const marker = { live: "watcher-lu-grid[kind=camera] .camera-name", wildlife: "watcher-lu-grid[kind=species] .species-name", insights: ".health-tile" };
   const run = async (label) => {
     await page.evaluate(() => { window.__kp.frames.length = 0; });
     const times = await page.evaluate(([id, selector]) => new Promise((resolve) => {
@@ -483,7 +483,7 @@ async function tabTimes(ctx) {
       const tick = () => {
         // The destination is the showing page, switched on, with its content and no skeleton (the page we left is still in the document, switched off).
         const view = p.view(id);
-        if (p.stack().current === id && p.shown(view) && view.querySelector(selector) && !view.querySelector('kestrel-lu-state[kind="loading"]')) {
+        if (p.stack().current === id && p.shown(view) && view.querySelector(selector) && !view.querySelector('watcher-lu-state[kind="loading"]')) {
           const first = Math.round(performance.now() - t0);
           requestAnimationFrame(() => resolve({ first, stable: Math.round(performance.now() - t0) }));
         } else if (performance.now() - t0 > 6000) resolve({ first: -1, stable: -1 });
@@ -534,7 +534,7 @@ async function scrollWindow(ctx) {
 async function scrollSheetList(ctx) {
   const { page, cdp, size } = ctx;
   const spot = await page.evaluate(() => {
-    const list = window.__kp.sheet("species")?.querySelector("kestrel-recording-list");
+    const list = window.__kp.sheet("species")?.querySelector("watcher-recording-list");
     const body = list ? window.__kp.scroller(list) : null;
     if (!body) return null;
     const r = body.getBoundingClientRect();
@@ -571,7 +571,7 @@ const SPECIES_TILE = (needle) => `(k) => [...(k.view('wildlife')?.querySelectorA
 async function openSpecies(ctx, needle) {
   const { page } = ctx;
   if (!await clickAt(ctx, SPECIES_TILE(needle))) return false;
-  await page.waitForFunction(() => window.__kp.sheet("species")?.querySelector("kestrel-lu-media-rail, kestrel-recording-list"), null, { timeout: 15000 }).catch(() => undefined);
+  await page.waitForFunction(() => window.__kp.sheet("species")?.querySelector("watcher-lu-media-rail, watcher-recording-list"), null, { timeout: 15000 }).catch(() => undefined);
   await page.waitForTimeout(600);
   return true;
 }
@@ -586,7 +586,7 @@ async function closeSpecies(ctx) {
 /** Chooses an option of the Wildlife filter by its label and waits for the grid to follow. */
 async function setFilter(ctx, label) {
   const { page } = ctx;
-  await page.evaluate((text) => { const seg = window.__kp.view("wildlife").querySelector("kestrel-lu-segmented"); [...seg.shadowRoot.querySelectorAll("[role=radio]")].find((r) => r.textContent.trim().startsWith(text))?.click(); }, label);
+  await page.evaluate((text) => { const seg = window.__kp.view("wildlife").querySelector("watcher-lu-segmented"); [...seg.shadowRoot.querySelectorAll("[role=radio]")].find((r) => r.textContent.trim().startsWith(text))?.click(); }, label);
   await page.waitForTimeout(label === "All" ? 400 : 200);
   if (label !== "All") await page.waitForFunction(() => { const tiles = window.__kp.view("wildlife").querySelectorAll("button.species-tile"); return tiles.length > 0 && [...tiles].every((t) => /video|photo/.test(t.getAttribute("aria-label") || "")); }, null, { timeout: 8000 }).catch(() => undefined);
 }
@@ -614,9 +614,9 @@ async function pickSpecies(ctx) {
 
 async function audioStart(ctx) {
   const { page } = ctx;
-  const find = `(k) => k.sheet('species')?.querySelector('kestrel-recording-list')?.shadowRoot.querySelector('.play:not(:disabled)')`;
+  const find = `(k) => k.sheet('species')?.querySelector('watcher-recording-list')?.shadowRoot.querySelector('.play:not(:disabled)')`;
   await page.evaluate(() => {
-    const audio = window.__kp.sheet("species").querySelector("kestrel-recording-list").shadowRoot.querySelector("audio");
+    const audio = window.__kp.sheet("species").querySelector("watcher-recording-list").shadowRoot.querySelector("audio");
     window.__audio = new Promise((resolve) => {
       let down = 0; let tap = 0;
       window.addEventListener("pointerdown", (e) => { down = e.timeStamp; }, { capture: true, once: true });
@@ -634,14 +634,14 @@ async function audioStart(ctx) {
  * the list ended up saying "Couldn't load this recording." for some row (a recording that cannot be loaded plays nothing). */
 async function oneAtATime(ctx) {
   const { page } = ctx;
-  const second = `(k) => [...k.sheet('species').querySelector('kestrel-recording-list').shadowRoot.querySelectorAll('.play:not(:disabled)')][1]`;
+  const second = `(k) => [...k.sheet('species').querySelector('watcher-recording-list').shadowRoot.querySelectorAll('.play:not(:disabled)')][1]`;
   const target = await page.evaluate(`(() => { try { return (${second})(window.__kp)?.getAttribute('aria-label') ?? null; } catch { return null; } })()`);
   await clickAt(ctx, second);
   await page.waitForTimeout(800);
   return page.evaluate((label) => {
     const playing = window.__kp.deep(document, "audio").filter((a) => !a.paused && !a.ended).length;
     let failedRows = [];
-    try { failedRows = [...(window.__kp.sheet("species")?.querySelector("kestrel-recording-list")?.shadowRoot.querySelectorAll("li:has(.note.failed) .play") ?? [])].map((b) => b.getAttribute("aria-label")); } catch { /* report detail only */ }
+    try { failedRows = [...(window.__kp.sheet("species")?.querySelector("watcher-recording-list")?.shadowRoot.querySelectorAll("li:has(.note.failed) .play") ?? [])].map((b) => b.getAttribute("aria-label")); } catch { /* report detail only */ }
     return { playing, pass: playing === 1, target: label, failedRows, elements: window.__kp.media() };
   }, target);
 }
@@ -684,7 +684,7 @@ async function videoStart(ctx) {
       requestAnimationFrame(tick);
     });
   });
-  const find = `(k) => [...k.sheet('species').querySelector('kestrel-lu-media-rail').shadowRoot.querySelectorAll('.item')].find((i) => i.querySelector('.glyph'))`;
+  const find = `(k) => [...k.sheet('species').querySelector('watcher-lu-media-rail').shadowRoot.querySelectorAll('.item')].find((i) => i.querySelector('.glyph'))`;
   if (!await clickAt(ctx, find)) return { skipped: "no video thumbnail" };
   const result = await page.evaluate(() => window.__video);
   return { ...result, pass: result.ms >= 0 && result.ms <= GATE.videoMs, elements: await page.evaluate(() => window.__kp.media()).catch(() => []) };
@@ -711,7 +711,7 @@ async function backRestores(ctx, needle) {
   await page.waitForTimeout(300);
   if (!await openSpecies(ctx, needle)) return { skipped: "species not listed" };
   const opened = await read();
-  const opener = `(k) => { const s = k.sheet('species'); return s.querySelector('kestrel-lu-media-rail')?.shadowRoot.querySelector('.item') ?? s.querySelector('kestrel-recording-list')?.shadowRoot.querySelector('.open'); }`;
+  const opener = `(k) => { const s = k.sheet('species'); return s.querySelector('watcher-lu-media-rail')?.shadowRoot.querySelector('.item') ?? s.querySelector('watcher-recording-list')?.shadowRoot.querySelector('.open'); }`;
   if (!await clickAt(ctx, opener)) return { skipped: "nothing to open" };
   await page.waitForFunction(() => location.pathname.endsWith("/visit"), null, { timeout: 8000 }).catch(() => undefined);
   await page.waitForTimeout(700);
@@ -790,7 +790,7 @@ async function staticChecks(ctx) {
   return ctx.page.evaluate((minPx) => {
     const { host } = window.__kp;
     const h = host();
-    // Home Assistant's own dialog parts and Scrypted's cards are not Kestrel's to size or style.
+    // Home Assistant's own dialog parts and Scrypted's cards are not Watcher's to size or style.
     const foreignTag = (el) => /^(ha-|wa-|mwc-|md-|scrypted)/.test(el.localName);
     const visible = (el) => {
       if (!el.isConnected) return false;
@@ -952,11 +952,11 @@ async function runSize(browser, key, size, harnessUrl) {
         }
         if (pick.heard && await openSpecies(ctx, pick.heard)) {
           if (want("scroll")) {
-            for (let i = 0; i < 4; i++) { if (!await clickAt(ctx, `(k) => k.sheet('species')?.querySelector('kestrel-recording-list')?.shadowRoot.querySelector('.text-button:not(:disabled)')`)) break; await ctx.page.waitForTimeout(700); }
-            const rows = await ctx.page.evaluate(() => window.__kp.sheet("species")?.querySelector("kestrel-recording-list")?.rows?.length ?? 0);
+            for (let i = 0; i < 4; i++) { if (!await clickAt(ctx, `(k) => k.sheet('species')?.querySelector('watcher-recording-list')?.shadowRoot.querySelector('.text-button:not(:disabled)')`)) break; await ctx.page.waitForTimeout(700); }
+            const rows = await ctx.page.evaluate(() => window.__kp.sheet("species")?.querySelector("watcher-recording-list")?.rows?.length ?? 0);
             c.scrollRecordings = { rows, ...await scrollSheetList(ctx) };
             c.scrollRecordings.pass = (c.scrollRecordings.ownWorstMs ?? 0) <= GATE.longTaskMs && (c.scrollRecordings.cls ?? 0) <= GATE.cls;
-            await ctx.page.evaluate(() => { const list = window.__kp.sheet("species")?.querySelector("kestrel-recording-list"); window.__kp.scroller(list)?.scrollTo(0, 0); });
+            await ctx.page.evaluate(() => { const list = window.__kp.sheet("species")?.querySelector("watcher-recording-list"); window.__kp.scroller(list)?.scrollTo(0, 0); });
           }
           if (want("media")) {
             c.audio = await audioStart(ctx);
@@ -984,9 +984,9 @@ async function runSize(browser, key, size, harnessUrl) {
       await ctx.page.keyboard.press("2");
       await ctx.page.waitForTimeout(500);
       const went = await ctx.page.evaluate(() => location.pathname.endsWith("/wildlife"));
-      // Kestrel's list of keys opens from the keyboard button in the app bar, reached and pressed with the keyboard. (The "?" key is not Kestrel's
+      // Watcher's list of keys opens from the keyboard button in the app bar, reached and pressed with the keyboard. (The "?" key is not Watcher's
       // since 1.1.0: Home Assistant owns it for its own shortcut list.)
-      const found = await ctx.page.evaluate(() => { const button = window.__kp.shell()?.querySelector("kestrel-lu-button.shortcuts")?.shadowRoot?.querySelector("button"); button?.focus(); return Boolean(button); });
+      const found = await ctx.page.evaluate(() => { const button = window.__kp.shell()?.querySelector("watcher-lu-button.shortcuts")?.shadowRoot?.querySelector("button"); button?.focus(); return Boolean(button); });
       await ctx.page.keyboard.press("Enter");
       await ctx.page.waitForTimeout(500);
       const help = await ctx.page.evaluate(() => Boolean(window.__kp.sheet("help")?.hasAttribute("open")));
@@ -1113,7 +1113,7 @@ else {
     if (c.back) console.log(`back      ${c.back.skipped ?? `scroll ${c.back.start} -> ${c.back.finalScroll} (drift ${c.back.drift}px); sheet reopens ${c.back.backToSheet}; closes ${c.back.closed}`}`);
     for (const key of ["staticLive", "staticWildlife", "staticSheet", "staticInsights", "staticVisit"]) if (c[key]) console.log(`static    ${key.slice(6)}: ${c[key].interactive} controls, ${c[key].small.length} under ${GATE.targetPx}px, ${c[key].dead.length} dead-looking, ${c[key].hoverOutsideMedia.length} hover-only rules`);
     if (c.keyboard) console.log(`keyboard  shortcut ${c.keyboard.shortcutSwitchesView}, help ${c.keyboard.helpOpens}, Escape closes help ${c.keyboard.escapeClosesHelp}, focus ring ${c.keyboard.focusRingVisible}`);
-    if (r.foreignRejections) console.log(`note      ${r.foreignRejections} bare "closed" rejection(s) from Scrypted's live cards being torn down (not Kestrel's, not counted)`);
+    if (r.foreignRejections) console.log(`note      ${r.foreignRejections} bare "closed" rejection(s) from Scrypted's live cards being torn down (not Watcher's, not counted)`);
     if (c.fatal) console.log(`FATAL     ${c.fatal.split("\n")[0]}`);
   }
   if (provisionals.length) console.log(`\nPROVISIONAL ${provisionals.length} timing miss(es) with the load at or above ${LOAD_LIMIT} (not failures; measure again when it is lower):\n- ${provisionals.join("\n- ")}`);

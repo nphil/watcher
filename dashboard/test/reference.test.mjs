@@ -7,7 +7,7 @@ import { referenceCredit, withArticle } from "../src/vocab.ts";
 
 const clip = (over = {}) => ({
   id: "xc-1", kind: "song", label: "Song", source: "xeno-canto", sourceName: "Xeno-canto", credit: "Jane Birder", licence: "CC BY-NC-SA 4.0", quality: "A", seconds: 14,
-  page: "https://xeno-canto.org/1", url: "/api/kestrel/media/species_sound/xc-1?authSig=a", ...over,
+  page: "https://xeno-canto.org/1", url: "/api/watcher/media/species_sound/xc-1?authSig=a", ...over,
 });
 const ready = (...clips) => ({ species: "Northern Cardinal", scientific: "Cardinalis cardinalis", state: "ready", clips });
 
@@ -56,9 +56,9 @@ test("odd fields on a clip are tolerated", () => {
 });
 
 test("a clip keeps the same link from one answer to the next, so the browser does not download it again", () => {
-  const first = referenceSounds(ready(clip({ id: "xc-steady", url: "/api/kestrel/media/species_sound/xc-steady?authSig=first" }))).clips[0].url;
-  const second = referenceSounds(ready(clip({ id: "xc-steady", url: "/api/kestrel/media/species_sound/xc-steady?authSig=second" }))).clips[0].url;
-  assert.equal(first, "/api/kestrel/media/species_sound/xc-steady?authSig=first");
+  const first = referenceSounds(ready(clip({ id: "xc-steady", url: "/api/watcher/media/species_sound/xc-steady?authSig=first" }))).clips[0].url;
+  const second = referenceSounds(ready(clip({ id: "xc-steady", url: "/api/watcher/media/species_sound/xc-steady?authSig=second" }))).clips[0].url;
+  assert.equal(first, "/api/watcher/media/species_sound/xc-steady?authSig=first");
   assert.equal(second, first);
 });
 

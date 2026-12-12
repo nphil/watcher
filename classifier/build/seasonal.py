@@ -1,7 +1,7 @@
 """Build the local/seasonal prior: how common each species is around Atlanta, week by week.
 
 Merlin only shows birds that are likely at your place *and date*. This builds the same
-kind of table for Kestrel: for every species near home, how common it is in each of the
+kind of table for Watcher: for every species near home, how common it is in each of the
 year's 48 "quarter-months" (days 1-7, 8-14, 15-21 and 22-end of each month -- the exact
 columns of an eBird bar chart, so eBird data can drop straight into the same file).
 

@@ -23,7 +23,7 @@ assert C not in ("scrypted", "homeassistant", "llama-swap"), "never run experime
 name = sys.argv[1]
 mode = sys.argv[2] if len(sys.argv) > 2 else "squash"
 mem = sys.argv[3] if len(sys.argv) > 3 else "1024"
-base = Path("/data/home/Kestrel/classifier/data/testset")
+base = Path("/data/home/Watcher/classifier/data/testset")
 man = json.loads((base / "manifest.json").read_text())
 rd = f"/tmp/de/run_{name}_{mode}"
 
@@ -37,7 +37,7 @@ def dexec(cmd: str) -> str:
 
 
 if sh(f"ssh unraid 'docker exec {C} test -d /tmp/de/testset'").returncode != 0:      # photos: staged once per container
-    sh(f"tar cf - -C /data/home/Kestrel/classifier/data testset | " + dexec("mkdir -p /tmp/de && tar xf - -C /tmp/de"), check=True)
+    sh(f"tar cf - -C /data/home/Watcher/classifier/data testset | " + dexec("mkdir -p /tmp/de && tar xf - -C /tmp/de"), check=True)
 sh(f"tar cf - -C {ROOT} lib/evallib scripts/gpu_batch_detect.py models/{name} | " + dexec("mkdir -p /tmp/de && tar xf - -C /tmp/de"), check=True)
 
 jobs = []

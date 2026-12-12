@@ -18,7 +18,7 @@ from ha_stubs import (
     FRONT,
     STORAGE_KEY,
     BatchDelivery,
-    KestrelApiError,
+    WatcherApiError,
     attach,
     event,
     event_module,
@@ -40,7 +40,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
     def test_only_new_visits_fire_never_their_updates(self) -> None:
         raccoon, squirrel = seen("r1", "Raccoon"), seen("f1", "Flying squirrel")
         delivery = BatchDelivery(new_announced())
-        entity = event_module.KestrelAnimalEvent(delivery, FRONT)
+        entity = event_module.WatcherAnimalEvent(delivery, FRONT)
         for batch in (
             [event("visit_new", raccoon)],
             [event("visit_new", squirrel)],
@@ -54,7 +54,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
     def test_an_update_for_a_visit_never_announced_does_not_fire_or_claim_it(self) -> None:
         announced = new_announced()
         delivery = BatchDelivery(announced)
-        entity = event_module.KestrelAnimalEvent(delivery, FRONT)
+        entity = event_module.WatcherAnimalEvent(delivery, FRONT)
         delivery.deliver([entity], [event("visit_updated", seen("z1", "Raccoon"))])
         self.assertEqual(entity.fired, [])
         self.assertNotIn("z1", announced)
@@ -62,7 +62,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
     def test_the_same_visit_twice_in_one_batch_fires_once(self) -> None:
         raccoon = seen("r1", "Raccoon")
         delivery = BatchDelivery(new_announced())
-        entity = event_module.KestrelAnimalEvent(delivery, FRONT)
+        entity = event_module.WatcherAnimalEvent(delivery, FRONT)
         delivery.deliver(
             [entity],
             [event("visit_new", raccoon), event("visit_new", raccoon, wrapped=True), event("visit_updated", raccoon)],
@@ -74,14 +74,14 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
         before = new_announced()
         await before.async_save()
         delivery = BatchDelivery(before)
-        first = event_module.KestrelAnimalEvent(delivery, FRONT)
+        first = event_module.WatcherAnimalEvent(delivery, FRONT)
         delivery.deliver([first], [event("visit_new", raccoon)])
         await before.async_flush()
 
         after = new_announced()  # Home Assistant restarted: new objects, same storage
         self.assertTrue(await after.async_load())
         delivery = BatchDelivery(after)
-        second = event_module.KestrelAnimalEvent(delivery, FRONT)
+        second = event_module.WatcherAnimalEvent(delivery, FRONT)
         delivery.deliver([second], [event("visit_new", raccoon), event("visit_new", opossum)])
         self.assertEqual(fired_ids(first), ["r1"])
         self.assertEqual(fired_ids(second), ["n1"])
@@ -91,8 +91,8 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
     def test_heard_entity_fires_once_for_new_heard_visits_only(self) -> None:
         wren, frog, cricket = heard("h1", "Carolina Wren"), heard("h2", "Spring Peeper", grp="other"), heard("h3", "Cricket", grp="insect")
         delivery = BatchDelivery(new_announced())
-        heard_entity = event_module.KestrelHeardAnimalEvent(delivery)
-        camera_entity = event_module.KestrelAnimalEvent(delivery, BACK)
+        heard_entity = event_module.WatcherHeardAnimalEvent(delivery)
+        camera_entity = event_module.WatcherAnimalEvent(delivery, BACK)
         delivery.deliver(
             [heard_entity, camera_entity],
             [event("visit_new", wren), event("visit_updated", wren), event("visit_new", frog),
@@ -107,8 +107,8 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
         owl = seen("s9", "Barred Owl", grp="bird", camera=BACK)
         announced = new_announced()
         delivery = BatchDelivery(announced)
-        front_entity = event_module.KestrelAnimalEvent(delivery, FRONT)
-        back_entity = event_module.KestrelAnimalEvent(delivery, BACK)
+        front_entity = event_module.WatcherAnimalEvent(delivery, FRONT)
+        back_entity = event_module.WatcherAnimalEvent(delivery, BACK)
         delivery.deliver([front_entity, back_entity], [event("visit_new", owl)])
         self.assertEqual(front_entity.fired, [])
         self.assertEqual(fired_ids(back_entity), ["s9"])
@@ -118,7 +118,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
         del nameless["id"]
         announced = new_announced()
         delivery = BatchDelivery(announced)
-        entity = event_module.KestrelAnimalEvent(delivery, FRONT)
+        entity = event_module.WatcherAnimalEvent(delivery, FRONT)
         delivery.deliver([entity], [event("visit_new", nameless)])
         self.assertEqual(entity.fired, [])
         self.assertEqual(len(announced), 0)
@@ -136,7 +136,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
         saved = DISK[STORAGE_KEY]["ids"]
         self.assertEqual((len(saved), saved[0], saved[-1]), (500, "v100", "v599"))
 
-        DISK["kestrel.announced.E2"] = {"ids": [f"old{number}" for number in range(700)]}
+        DISK["watcher.announced.E2"] = {"ids": [f"old{number}" for number in range(700)]}
         oversized = new_announced("E2")
         self.assertTrue(await oversized.async_load())
         self.assertEqual(len(oversized), 500)
@@ -173,7 +173,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
             {"seq": 12, "events": [event("visit_updated", squirrel)]},
             {"seq": 13, "events": [event("visit_updated", raccoon)]},
         ])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
         attach(coordinator, camera_entity)
         await run_poll_loop(coordinator)
         self.assertEqual(fired_ids(camera_entity), ["r1", "f1"])
@@ -189,7 +189,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
             event("visit_new", raccoon), event("visit_new", squirrel), event("visit_updated", raccoon),
             event("visit_new", opossum), event("visit_updated", squirrel),
         ]}])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
         attach(coordinator, camera_entity)
         await run_poll_loop(coordinator)
         self.assertEqual(fired_ids(camera_entity), ["n1"])
@@ -201,8 +201,8 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
             {"seq": 40, "events": backlog},  # the one-off request for the plugin's current log
             {"seq": 41, "events": [event("visit_new", opossum)]},
         ])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
-        heard_entity = event_module.KestrelHeardAnimalEvent(coordinator)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
+        heard_entity = event_module.WatcherHeardAnimalEvent(coordinator)
         attach(coordinator, camera_entity, heard_entity)
         await run_poll_loop(coordinator)
         self.assertEqual(coordinator.client.calls[0], {"after": 0, "timeout": 0})
@@ -214,8 +214,8 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
 
         # The next restart replays that same backlog: none of it may be announced.
         again = new_coordinator([{"seq": 41, "events": backlog + [event("visit_new", opossum)]}])
-        camera_entity = event_module.KestrelAnimalEvent(again, FRONT)
-        heard_entity = event_module.KestrelHeardAnimalEvent(again)
+        camera_entity = event_module.WatcherAnimalEvent(again, FRONT)
+        heard_entity = event_module.WatcherHeardAnimalEvent(again)
         attach(again, camera_entity, heard_entity)
         await run_poll_loop(again)
         self.assertEqual((camera_entity.fired, heard_entity.fired), ([], []))
@@ -223,7 +223,7 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_run_against_an_already_trimmed_plugin_log_still_saves_its_marker(self) -> None:
         opossum = seen("n1", "Opossum")
         coordinator = new_coordinator([{"seq": 900, "resync": True}, {"seq": 901, "events": [event("visit_new", opossum)]}])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
         attach(coordinator, camera_entity)
         await run_poll_loop(coordinator)
         self.assertEqual(coordinator.client.calls[1]["after"], 900)
@@ -238,11 +238,11 @@ class AnnouncedEventTests(unittest.IsolatedAsyncioTestCase):
             await real_sleep(0)
 
         coordinator = new_coordinator([
-            KestrelApiError("plugin down"),
+            WatcherApiError("plugin down"),
             {"seq": 7, "events": [event("visit_new", raccoon)]},
             {"seq": 8, "events": [event("visit_new", opossum)]},
         ])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
         attach(coordinator, camera_entity)
         with mock.patch("asyncio.sleep", quick_sleep):
             await run_poll_loop(coordinator)

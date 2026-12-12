@@ -21,11 +21,11 @@ def view_with_plugin(session: FakeSession) -> tuple:
     hass = HomeAssistant()
     client = types.SimpleNamespace(
         session=session,
-        headers={"X-Kestrel-Key": "plugin-key"},
+        headers={"X-Watcher-Key": "plugin-key"},
         media_url=lambda kind, media_id: f"http://plugin/media/{kind}/{media_id}",
     )
     hass.data.setdefault(DOMAIN, {})["coordinator"] = types.SimpleNamespace(client=client)
-    return media_module.KestrelMediaView(hass)
+    return media_module.WatcherMediaView(hass)
 
 
 def browser_request(**headers: str) -> types.SimpleNamespace:
@@ -60,7 +60,7 @@ class LiveMediaRouteTests(unittest.IsolatedAsyncioTestCase):
         )
         sent = session.calls_to("GET", "http://plugin/media/live/108.jpg")[0]["headers"]
         self.assertEqual((sent["If-None-Match"], sent["If-Modified-Since"]), ('"abc123"', VALIDATORS["Last-Modified"]))
-        self.assertEqual(sent["X-Kestrel-Key"], "plugin-key")
+        self.assertEqual(sent["X-Watcher-Key"], "plugin-key")
         self.assertEqual(response.status, 304)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(response.headers["ETag"], '"abc123"')
@@ -90,9 +90,9 @@ class CameraPictureLinkTests(unittest.TestCase):
              "lastDetection": {"visitId": "v1"}, "latest": "media/camera/88.jpg"},
         ]
         signed = websocket_module._sign_media_paths(HomeAssistant(), cameras, "token-1")
-        self.assertEqual(signed[0]["picture"], "/api/kestrel/media/live/108.jpg?authSig=FAKE")
-        self.assertEqual(signed[1]["picture"], "/api/kestrel/media/live/88.jpg?authSig=FAKE")
-        self.assertEqual(signed[1]["latest"], "/api/kestrel/media/camera/88.jpg?authSig=FAKE")
+        self.assertEqual(signed[0]["picture"], "/api/watcher/media/live/108.jpg?authSig=FAKE")
+        self.assertEqual(signed[1]["picture"], "/api/watcher/media/live/88.jpg?authSig=FAKE")
+        self.assertEqual(signed[1]["latest"], "/api/watcher/media/camera/88.jpg?authSig=FAKE")
 
 
 if __name__ == "__main__":

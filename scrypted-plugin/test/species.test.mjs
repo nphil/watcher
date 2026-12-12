@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { KestrelStore, parseHighlightKind, parseSpeciesPeriod, periodStart, seasonOf } from '../src/store.ts';
+import { WatcherStore, parseHighlightKind, parseSpeciesPeriod, periodStart, seasonOf } from '../src/store.ts';
 
 // Noon in New York on Saturday 14 November 2026 (standard time, UTC-5). The tests never lean on the machine's own time zone.
 const NOW = Date.parse('2026-11-14T17:00:00Z');
@@ -23,8 +23,8 @@ function visit(kind, species, startedAt, extra = {}) {
 }
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-species-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-species-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         await run(store);
     } finally {

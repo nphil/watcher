@@ -2,28 +2,28 @@
 // The People tab: recent visits and their filters, the teaching flow (a known person, someone new, a night picture that is not kept as a reference photo),
 // the manager (photos, rename, merge, delete a person) and the settings (cameras, naming at night, an alert choice per camera).
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-people.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-people (OUT=... changes it). The fake server is dev/people-fixtures.ts (made-up people and faces).
-process.env.OUT ??= "/tmp/kestrel-people";
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-people (OUT=... changes it). The fake server is dev/people-fixtures.ts (made-up people and faces).
+process.env.OUT ??= "/tmp/watcher-people";
 const { runSmoke } = await import("./lib/fixture.mjs");
 
 const read = (deep) => {
-  const tab = deep(window.__panelRoot(), "kestrel-people").find((el) => window.__shown(el));
+  const tab = deep(window.__panelRoot(), "watcher-people").find((el) => window.__shown(el));
   if (!tab) return null;
   const inside = tab.shadowRoot;
   const text = (node) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
   const label = (el) => el.label ?? el.getAttribute("label") ?? "";
-  const sheet = (layer) => { const el = inside.querySelector(`kestrel-lu-sheet[layer="${layer}"]`); return el?.hasAttribute("open") ? el : null; };
+  const sheet = (layer) => { const el = inside.querySelector(`watcher-lu-sheet[layer="${layer}"]`); return el?.hasAttribute("open") ? el : null; };
   const visit = sheet("person-visit");
   const person = sheet("person");
   return {
     cards: [...inside.querySelectorAll(".visit")].map((card) => text(card.querySelector("strong"))),
-    chips: [...inside.querySelectorAll(".visit kestrel-lu-chip")].map(label),
+    chips: [...inside.querySelectorAll(".visit watcher-lu-chip")].map(label),
     rows: [...inside.querySelectorAll(".row strong")].map(text),
     cams: [...inside.querySelectorAll(".cam h3")].map(text),
-    state: text(inside.querySelector("kestrel-lu-state")),
-    visit: visit && { heading: visit.heading, faces: visit.querySelectorAll(".face").length, buttons: [...visit.querySelectorAll("kestrel-lu-button")].map(label), problem: text(visit.querySelector(".problem")) },
-    person: person && { heading: person.heading, sub: person.subheading, photos: person.querySelectorAll(".photo").length, buttons: [...person.querySelectorAll("kestrel-lu-button")].map(label), problem: text(person.querySelector(".problem")) },
-    segments: [...inside.querySelectorAll(".cam kestrel-lu-segmented")].map((seg) => `${seg.label}=${seg.value}`),
+    state: text(inside.querySelector("watcher-lu-state")),
+    visit: visit && { heading: visit.heading, faces: visit.querySelectorAll(".face").length, buttons: [...visit.querySelectorAll("watcher-lu-button")].map(label), problem: text(visit.querySelector(".problem")) },
+    person: person && { heading: person.heading, sub: person.subheading, photos: person.querySelectorAll(".photo").length, buttons: [...person.querySelectorAll("watcher-lu-button")].map(label), problem: text(person.querySelector(".problem")) },
+    segments: [...inside.querySelectorAll(".cam watcher-lu-segmented")].map((seg) => `${seg.label}=${seg.value}`),
     overflow: document.documentElement.scrollWidth - innerWidth,
   };
 };
@@ -32,19 +32,19 @@ await runSmoke("fixture-people", async (fx) => {
   const { page } = fx;
   const state = () => fx.ev(read);
   const until = (test, timeout = 6000) => fx.poll(async () => { const s = await state(); return s && test(s) ? s : null; }, { timeout });
-  const toast = () => fx.ev((deep) => deep(document, "kestrel-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
-  const inTab = (selector) => page.locator(`kestrel-people ${selector}`);
+  const toast = () => fx.ev((deep) => deep(document, "watcher-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
+  const inTab = (selector) => page.locator(`watcher-people ${selector}`);
   const press = (name) => page.getByRole("button", { name }).first().click({ timeout: 5000 });
   const section = (name) => page.getByRole("radio", { name }).first().click({ timeout: 5000 });
   // A choice of more than three options is a native select in a narrow container (the phone), and radios elsewhere.
   const choose = async (group, name) => {
-    const box = page.locator(`kestrel-lu-segmented[label="${group}"]`).first();
+    const box = page.locator(`watcher-lu-segmented[label="${group}"]`).first();
     if (await box.locator("select").first().isVisible()) await box.locator("select").selectOption({ label: name });
     else await box.getByRole("radio", { name }).click({ timeout: 5000 });
   };
 
   // ---- recent visits and the filters ----------------------------------------------------------------------------------------
-  await fx.open("/kestrel/people");
+  await fx.open("/watcher/people");
   let s = await until((x) => x.cards.length > 0, 12000);
   await fx.check("the recent visits are listed, newest first", s?.cards.length === 8 && s.cards[0] === "Alex", JSON.stringify(s?.cards));
   await fx.check("unknown people are marked", s.chips.filter((c) => c === "Unknown").length === 4, JSON.stringify(s.chips));
@@ -55,7 +55,7 @@ await runSmoke("fixture-people", async (fx) => {
   await fx.check("To review lists the unanswered visits", s.cards.length === 6, JSON.stringify(s.cards));
 
   // ---- teaching: someone new ------------------------------------------------------------------------------------------------
-  await inTab(".visit").nth(1).click({ timeout: 5000 }); // v2: nobody Kestrel knows, one poor face
+  await inTab(".visit").nth(1).click({ timeout: 5000 }); // v2: nobody Watcher knows, one poor face
   s = await until((x) => x.visit?.faces === 2);
   await fx.check("the visit sheet shows the faces and the answers", s.visit.heading === "Unknown person" && ["This is Alex", "This is Sam", "Someone new", "Not a face", "Don't know"].every((b) => s.visit.buttons.includes(b)), JSON.stringify(s.visit));
   await fx.settle(700);

@@ -117,7 +117,7 @@ export function normalizeBoxes(detections: readonly RawDetection[], inputDimensi
     return boxes;
 }
 
-// What the recorder needs from the store; KestrelStore satisfies it as is.
+// What the recorder needs from the store; WatcherStore satisfies it as is.
 export interface TrackPorts {
     // Adds samples (oldest first) to a visit's track; the store decides what a visit may hold.
     appendTrackFrames(visitId: string, samples: readonly TrackSample[]): void;
@@ -185,7 +185,7 @@ export class TrackRecorder {
 // (align.ts measures that for every clip it can). The defaults were measured on 2026-10-30 on 30 real clips of cameras 88, 103 and 104,
 // against the clip starts worked out in clips.ts:
 // - events: +330. The video of an Events Recorder clip lags its detections by +200 ms (sd about 0.04 s on camera 103; 88 and 104 agree),
-//   measured from a start worked out with the video's true length. Kestrel reads the length as the last packet's timestamp, about 3 frames
+//   measured from a start worked out with the video's true length. Watcher reads the length as the last packet's timestamp, about 3 frames
 //   (130 ms) short of that, which puts the start 130 ms late, so 200 + 130.
 // - nvr: -440. The start of a cut is off by a different amount for every clip, from -980 to +60 ms (median -440, sd about 310 ms): the NVR's
 //   recorded timestamps jitter from one segment to the next. The end of its stream is accurate, its first frame's time is not. No constant

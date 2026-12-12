@@ -40,7 +40,7 @@ OTHER_CLIP_URL = f"{BIRDNET}/api/v2/media/audio/{OTHER_CLIP}"
 
 
 def clip_link(clip: str) -> str:
-    return f"/api/kestrel/media/birdnet_clip/{clip}?authSig=FAKE"
+    return f"/api/watcher/media/birdnet_clip/{clip}?authSig=FAKE"
 
 
 def heard(visit_id: str, detection_id: object, clip: object = CLIP) -> dict:
@@ -191,7 +191,7 @@ class LinkingTests(RecordingTestCase):
         self.session.route("GET", f"{BIRDNET}/api/v2/audio/360", FakeResponse(206))
         self.plugin_visits.append(heard("h1", 360))
         [item] = await self.visits()
-        self.assertEqual(item["audio"], "/api/kestrel/media/birdnet_audio/360?authSig=FAKE")
+        self.assertEqual(item["audio"], "/api/watcher/media/birdnet_audio/360?authSig=FAKE")
         self.assertEqual(self.asked_birdnet(), [f"{BIRDNET}/api/v2/audio/360"])
 
     async def test_without_a_clip_name_id_0_still_gets_nothing(self) -> None:
@@ -225,7 +225,7 @@ class LinkingTests(RecordingTestCase):
 
         self.session.route("GET", CLIP_URL, FakeResponse(206))
         self.session.route("GET", OTHER_CLIP_URL, FakeResponse(404))
-        await websocket_module.ws_subscribe(self.hass, self.connection, {"id": 7, "type": "kestrel/subscribe"})
+        await websocket_module.ws_subscribe(self.hass, self.connection, {"id": 7, "type": "watcher/subscribe"})
         async_dispatcher_send(
             self.hass,
             const_module.SIGNAL_EVENTS,
@@ -265,7 +265,7 @@ class MediaRouteTests(unittest.IsolatedAsyncioTestCase):
         SESSION["session"] = self.session
         self.hass = HomeAssistant()
         self.hass.data[DOMAIN] = {}
-        self.view = media_module.KestrelMediaView(self.hass)
+        self.view = media_module.WatcherMediaView(self.hass)
 
     async def get(self, kind: str, media_id: str, **headers: str) -> object:
         return await self.view.get(types.SimpleNamespace(headers=headers), kind, media_id)
@@ -311,11 +311,11 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(websocket_module._signed_media_url(hass, "birdnet_clip", CLIP, "t"), clip_link(CLIP))
         self.assertEqual(
             websocket_module._signed_media_url(hass, "species_ref", "Tamias striatus", "t"),
-            "/api/kestrel/media/species_ref/Tamias%20striatus?authSig=FAKE",
+            "/api/watcher/media/species_ref/Tamias%20striatus?authSig=FAKE",
         )
         self.assertEqual(
             websocket_module._signed_media_url(hass, "birdnet_audio", "1/2", "t"),
-            "/api/kestrel/media/birdnet_audio/1%2F2?authSig=FAKE",
+            "/api/watcher/media/birdnet_audio/1%2F2?authSig=FAKE",
         )
 
 

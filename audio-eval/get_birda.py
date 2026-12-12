@@ -13,7 +13,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 DATA = HERE / "data"
 VERSION = "v1.8.1"
 API = f"https://api.github.com/repos/tphakala/birda/releases/tags/{VERSION}"
-USER_AGENT = "KestrelAudioEval/1.0"
+USER_AGENT = "WatcherAudioEval/1.0"
 
 
 def request(url: str, accept: str = "application/octet-stream"):

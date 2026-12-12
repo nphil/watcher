@@ -42,7 +42,7 @@ test("the age choices are one month, three, six and one year back", () => {
 test("a failure is shown as a sentence, an unauthorised one as the administrator rule", () => {
   assert.equal(clipFailure(new Error("The recorder is busy")), "The recorder is busy.");
   assert.equal(clipFailure(Object.assign(new Error("x"), { code: "unauthorized" })), "Only a Home Assistant administrator can delete clips.");
-  assert.equal(clipFailure(undefined), "Kestrel couldn't reach its camera recorder.");
+  assert.equal(clipFailure(undefined), "Watcher couldn't reach its camera recorder.");
 });
 
 test("the server's storage answer is read as it is, and missing numbers are zero", () => {

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const sdk = await connectScryptedClient({ baseUrl: 'https://192.168.1.69:10443', pluginId: '@scrypted/core', username: process.env.SCRYPTED_USER, password: process.env.SCRYPTED_PASS });
 const d = sdk.systemManager.getDeviceById('88');
 const get = async k => (await d.getSettings()).find(s => s.key === k);
-const log = (k, o, n, note) => fs.appendFileSync('/data/home/Kestrel/docs/detector-changes.md', `| ${new Date().toISOString()} | ${d.name} (88) | \`${k}\` | \`${JSON.stringify(o)}\` | \`${JSON.stringify(n)}\` | ${note} |\n`);
+const log = (k, o, n, note) => fs.appendFileSync('/data/home/Watcher/docs/detector-changes.md', `| ${new Date().toISOString()} | ${d.name} (88) | \`${k}\` | \`${JSON.stringify(o)}\` | \`${JSON.stringify(n)}\` | ${note} |\n`);
 const M = 'objectdetectionplugin:135:', O = 'objectdetectionplugin:134:';
 const yard = [[0.098, 0.238], [0.215, 0.148], [0.745, 0.248], [0.745, 0.995], [0.351, 0.999], [0.115, 0.688]];
 const path = await get(M + 'zone-Path');

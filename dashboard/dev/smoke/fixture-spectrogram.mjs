@@ -17,8 +17,8 @@ const FIRST_PAUSE_MS = 2000;
 
 /** In the page: one entry per spectrogram strip of the open species sheet, with what it shows right now. */
 const readStrips = (deep) => {
-  const list = deep(window.__panelRoot(), "kestrel-species-sheet")[0]?.shadowRoot.querySelector("kestrel-recording-list");
-  return [...(list?.shadowRoot.querySelectorAll("kestrel-spectrogram") ?? [])].map((el) => {
+  const list = deep(window.__panelRoot(), "watcher-species-sheet")[0]?.shadowRoot.querySelector("watcher-recording-list");
+  return [...(list?.shadowRoot.querySelectorAll("watcher-spectrogram") ?? [])].map((el) => {
     const root = el.shadowRoot;
     const strip = root.querySelector(".strip");
     const note = root.querySelector(".note");
@@ -39,8 +39,8 @@ const startWatching = () => {
   window.__imageErrors = [];
   window.addEventListener("lu-image-error", (event) => window.__imageErrors.push(String(event.detail?.src ?? "")));
   setInterval(() => {
-    const list = window.__deep(window.__panelRoot(), "kestrel-species-sheet")[0]?.shadowRoot.querySelector("kestrel-recording-list");
-    for (const el of list?.shadowRoot.querySelectorAll("kestrel-spectrogram") ?? []) {
+    const list = window.__deep(window.__panelRoot(), "watcher-species-sheet")[0]?.shadowRoot.querySelector("watcher-recording-list");
+    for (const el of list?.shadowRoot.querySelectorAll("watcher-spectrogram") ?? []) {
       const img = el.shadowRoot?.querySelector("img");
       if (img && img.complete && img.naturalWidth === 0 && getComputedStyle(img).opacity !== "0") window.__broken.push(`${el.src}: opacity ${getComputedStyle(img).opacity}`);
     }
@@ -49,8 +49,8 @@ const startWatching = () => {
 
 /** In the page: how the note under a picture that is not ready looks (its colour against the toolkit's own muted ink, and the strip it sits in). */
 const readNote = (deep) => {
-  const list = deep(window.__panelRoot(), "kestrel-species-sheet")[0]?.shadowRoot.querySelector("kestrel-recording-list");
-  for (const el of list?.shadowRoot.querySelectorAll("kestrel-spectrogram") ?? []) {
+  const list = deep(window.__panelRoot(), "watcher-species-sheet")[0]?.shadowRoot.querySelector("watcher-recording-list");
+  for (const el of list?.shadowRoot.querySelectorAll("watcher-spectrogram") ?? []) {
     const note = el.shadowRoot.querySelector(".note");
     if (!note) continue;
     const probe = document.createElement("span");
@@ -68,7 +68,7 @@ const readNote = (deep) => {
 runSmoke("fixture-spectrogram", async (fx) => {
   const { page } = fx;
   const strips = () => fx.ev(readStrips);
-  const recordingsAsked = () => page.evaluate(() => window.__ha.calls.filter((call) => call.type === "kestrel/recordings").length);
+  const recordingsAsked = () => page.evaluate(() => window.__ha.calls.filter((call) => call.type === "watcher/recordings").length);
 
   /** When each picture was asked for, by the id the server saw. */
   let asked = new Map();
@@ -85,13 +85,13 @@ runSmoke("fixture-spectrogram", async (fx) => {
   /** Opens the species sheet of the Northern Cardinal, whose recordings have pictures that go wrong in turn, and brings its list into view (a picture is asked for only when its strip is near). */
   const openSheet = async () => {
     asked = new Map();
-    await fx.open("/kestrel/wildlife?spectrogram=trouble");
+    await fx.open("/watcher/wildlife?spectrogram=trouble");
     await fx.poll(async () => (await fx.panel.count("button.species-tile")) > 0, { timeout: 15000 });
     await page.locator('button.species-tile[aria-label^="Northern Cardinal."]').first().click();
     await fx.poll(() => fx.panel.speciesOpen(), { timeout: 8000 });
     await fx.settle(2800); // the About text follows the sheet by about two seconds and pushes the list down: scroll only after that, so the rows stay where they are put
     const listed = await fx.poll(() => fx.ev((deep) => {
-      const list = deep(window.__panelRoot(), "kestrel-species-sheet")[0]?.shadowRoot.querySelector("kestrel-recording-list");
+      const list = deep(window.__panelRoot(), "watcher-species-sheet")[0]?.shadowRoot.querySelector("watcher-recording-list");
       list?.scrollIntoView({ block: "start" });
       return Boolean(list);
     }), { timeout: 12000 });

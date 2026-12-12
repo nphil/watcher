@@ -17,7 +17,7 @@ import os
 import shutil
 import sys
 
-MARK = "# kestrel: local detector models"
+MARK = "# watcher: local detector models"
 
 EDIT1_OLD = '''def parse_labels(names):'''
 EDIT1_NEW = f'''{MARK} (1/2)

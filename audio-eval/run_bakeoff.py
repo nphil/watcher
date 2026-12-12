@@ -105,7 +105,7 @@ def extract_results(stream) -> None:
 
 def main() -> int:
     if not BIRDA_ARCHIVE.is_file():
-        raise SystemExit("Run /tmp/kestrel-audio-eval-venv/bin/python audio-eval/get_birda.py first.")
+        raise SystemExit("Run /tmp/watcher-audio-eval-venv/bin/python audio-eval/get_birda.py first.")
     if not (DATA / "dataset.csv").is_file() or not MIXES.is_dir():
         raise SystemExit("Run audio-eval/prepare_audio.py before the model bake-off.")
     for model in MODELS:

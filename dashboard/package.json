@@ -1,9 +1,9 @@
 {
-  "name": "kestrel-dashboard",
+  "name": "watcher-dashboard",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kestrel cameras and wildlife panel for Home Assistant (Lit, built on lucent-ha)",
+  "description": "Watcher cameras and wildlife panel for Home Assistant (Lit, built on lucent-ha)",
   "scripts": {
     "build": "node build.mjs",
     "build:dev": "node dev/build.mjs",

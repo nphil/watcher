@@ -24,7 +24,7 @@ const settings = (raw: unknown): Record<string, unknown> => (raw && typeof raw =
 /* ---- where a tap goes ---- */
 
 /** The panel's address in Home Assistant. A card sits on a dashboard, so the page it is on says nothing about where the panel is. */
-export const PANEL_PATH = "/kestrel";
+export const PANEL_PATH = "/watcher";
 export const speciesRoute = (species: string): string => `${PANEL_PATH}/wildlife?s=${encodeURIComponent(species)}`;
 export const visitRoute = (id: string): string => `${PANEL_PATH}/visit?v=${encodeURIComponent(id)}`;
 
@@ -128,7 +128,7 @@ export function highlightFor(highlights: Highlights, show: HighlightShow): Highl
 }
 
 /** The question a highlight card asks the server, which is also the key its answer is kept under (cards that ask the same share one answer). */
-export const highlightsKey = (period: SpeciesPeriod, kinds: KindChoice): string => `kestrel/highlights/v1:${period}:${kinds}`;
+export const highlightsKey = (period: SpeciesPeriod, kinds: KindChoice): string => `watcher/highlights/v1:${period}:${kinds}`;
 
 /** What the card says above the name for a choice of what to show, over what kinds: "Latest", "Most heard", "Least frequent". */
 export function headline(show: HighlightShow, kinds: KindChoice): string {

@@ -89,11 +89,11 @@ test("the chosen period is kept for the browser session", () => {
   assert.equal(rememberedPeriod(), "all", "nothing stored: all time");
   rememberPeriod("week");
   assert.equal(rememberedPeriod(), "week");
-  assert.equal(storage.get("kestrel.wildlife.period"), "week");
+  assert.equal(storage.get("watcher.wildlife.period"), "week");
 });
 
 test("a stored period nobody can read is ignored", async () => {
-  storage.set("kestrel.wildlife.period", "last-century");
+  storage.set("watcher.wildlife.period", "last-century");
   const fresh = await import("../src/wildlife.ts?fresh");
   assert.equal(fresh.rememberedPeriod(), "all");
 });

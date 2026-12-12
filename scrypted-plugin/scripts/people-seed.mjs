@@ -1,11 +1,11 @@
-// Enrols people from a folder of photos into a running Kestrel plugin (People). Run it once by hand, after the plugin is deployed and the
+// Enrols people from a folder of photos into a running Watcher plugin (People). Run it once by hand, after the plugin is deployed and the
 // face models have downloaded (the first call downloads them: allow a minute or two).
 //
 //   node scripts/people-seed.mjs --dir <seed folder> --url <plugin address> --key <API key> [--dry-run]
 //
 //   --dir   a folder with `seed.json` and the pictures it names (see below)
-//   --url   the plugin's address, e.g. https://scrypted.example:10443/endpoint/@nphil/kestrel/public
-//   --key   the plugin's API key (Scrypted > Kestrel > Settings), or the KESTREL_API_KEY environment variable
+//   --url   the plugin's address, e.g. https://scrypted.example:10443/endpoint/@nphil/watcher/public
+//   --key   the plugin's API key (Scrypted > Watcher > Settings), or the WATCHER_API_KEY environment variable
 //
 // seed.json: { "version": 1, "people": [ { "name": "Jane", "photos": [ { "key": "<stable id>", "file": "crops/a.jpg", "camera": "front_door", "takenAt": 1700000000000 } ] } ] }
 //   `key` makes the import repeatable: a photo whose key was imported before is skipped. `camera` (our camera key) and `takenAt` (milliseconds since 1970) are optional.
@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({ options: { dir: { type: 'string' }, url: { type: 'string' }, key: { type: 'string' }, 'dry-run': { type: 'boolean', default: false } } });
-const key = values.key ?? process.env.KESTREL_API_KEY;
+const key = values.key ?? process.env.WATCHER_API_KEY;
 if (!values.dir || !values.url || (!key && !values['dry-run'])) {
     console.error('usage: node scripts/people-seed.mjs --dir <seed folder> --url <plugin address> --key <API key> [--dry-run]');
     process.exit(2);
@@ -38,7 +38,7 @@ for (const person of seed.people) {
         const image = (await readFile(join(values.dir, photo.file))).toString('base64');
         const response = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Kestrel-Key': key },
+            headers: { 'Content-Type': 'application/json', 'X-Watcher-Key': key },
             body: JSON.stringify({ name: person.name, key: photo.key, image, camera: photo.camera ?? null, takenAt: photo.takenAt }),
         });
         const result = await response.json().catch(() => ({}));

@@ -5,7 +5,7 @@
  * therefore asks the server about one of its links when the connection comes back; only when that link is refused does
  * it throw away what it kept and ask for everything again, so a short Wi-Fi blip changes nothing on screen. */
 
-/** Waits between attempts to get fresh data after a reconnect. Right after Home Assistant starts the Kestrel
+/** Waits between attempts to get fresh data after a reconnect. Right after Home Assistant starts the Watcher
  * integration may not be loaded yet, and its commands fail for a few seconds. */
 export const RETRY_MS = [2_000, 4_000, 8_000, 15_000, 30_000, 60_000] as const;
 

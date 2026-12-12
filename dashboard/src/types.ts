@@ -72,7 +72,7 @@ export interface ModelCall {
   role: "named" | "agree" | "other";
 }
 
-/** The camera alert decision Kestrel made when a new camera visit was created; absent on older visits and on heard ones. */
+/** The camera alert decision Watcher made when a new camera visit was created; absent on older visits and on heard ones. */
 export interface SeenAlert { allowed: boolean; reason: "allowed" | "muted" | "camera_off" | "unnamed" | "checker" | "pending" | "brief" | "fixed_object" | "person" }
 
 /** Which pile the alert review puts a visit in, and why (the plugin decides; only on a camera-alert review list). */
@@ -89,7 +89,7 @@ export interface Visit {
   score: number;
   snapshot?: string | null;
   crop?: string | null;
-  clip: { state: ClipState; expectedReadyAt?: string | number | null; url?: string | null; media?: string | null; /** `"user"` when somebody deleted it from Kestrel, `"retention"` when Kestrel removed it after 90 days because the visit was never confirmed (both as opposed to the file having gone missing). */ deletedBy?: string | null };
+  clip: { state: ClipState; expectedReadyAt?: string | number | null; url?: string | null; media?: string | null; /** `"user"` when somebody deleted it from Watcher, `"retention"` when Watcher removed it after 90 days because the visit was never confirmed (both as opposed to the file having gone missing). */ deletedBy?: string | null };
   heard?: { visitId: string; species: string; hasAudio: boolean; audio_url?: string | null; audio?: string | null; audioOriginal?: string | null; audioInfo?: AudioInfo | null } | null;
   suggestions: VisitSuggestion[];
   firstEver: boolean;
@@ -161,7 +161,7 @@ export interface Species {
   photo_url?: string | null;
   referenceImage?: string | null;
   referenceImageInfoUrl?: string | null;
-  /** The window the list was asked for (`kestrel/species` with `period`): visits in it, and how many of those were seen on camera and heard. */
+  /** The window the list was asked for (`watcher/species` with `period`): visits in it, and how many of those were seen on camera and heard. */
   periodCount?: number;
   periodSeen?: number;
   periodHeard?: number;
@@ -192,7 +192,7 @@ export interface Health {
   gpu: { usedMiB: number; totalMiB: number; util: number };
   cameras: Array<{ id: string | number; checksToday: number; emptyChecksToday: number; visitsToday: number; /** Absent from a plugin that predates the alert review. */ alerts?: AlertReviewStats; /** Absent from a plugin that predates the alert checker. */ checker?: CheckerSummary }>;
   storage: { dbMB: number; mediaMB: number; budgetMB: number };
-  /** The camera clips Kestrel keeps for people. They live on the NAS, outside the working space that `storage` measures, and nothing deletes them by itself. */
+  /** The camera clips Watcher keeps for people. They live on the NAS, outside the working space that `storage` measures, and nothing deletes them by itself. */
   clips?: { stored: { count: number; bytes: number } };
   birdnet: { online: boolean; lastHeardAt: string | number | null } | null;
   birdnetLink?: string | null;
@@ -226,7 +226,7 @@ export interface RangeFilter {
   canChange: boolean;
 }
 
-/** Whether a heard recording is exempt from BirdNET-Go's age clean-up (`kestrel/recording/keep/get` and `/set`). */
+/** Whether a heard recording is exempt from BirdNET-Go's age clean-up (`watcher/recording/keep/get` and `/set`). */
 export interface KeptRecording {
   /** BirdNET-Go has a saved recording for it that can be locked. False hides the control: nothing can be kept. */
   keepable: boolean;
@@ -235,21 +235,21 @@ export interface KeptRecording {
   canChange: boolean;
 }
 
-/** How Kestrel offers to keep BirdNET-Go's bird recordings: for that many days, or (`"space"`) until the disk they are saved to runs low on room. */
+/** How Watcher offers to keep BirdNET-Go's bird recordings: for that many days, or (`"space"`) until the disk they are saved to runs low on room. */
 export type RetentionChoice = "30" | "60" | "90" | "space";
 
 /** The disk BirdNET-Go saves its recordings to. */
 export interface RetentionStorage { usedBytes: number; totalBytes: number }
 
-/** How long BirdNET-Go keeps its recordings and how full their disk is (`kestrel/recording_retention/get` and `/set`). */
+/** How long BirdNET-Go keeps its recordings and how full their disk is (`watcher/recording_retention/get` and `/set`). */
 export interface RecordingRetention {
-  /** How BirdNET-Go is set now. `"off"`: it removes nothing. `"other"`: a rule set in BirdNET-Go that Kestrel does not offer, such as 45 days. */
+  /** How BirdNET-Go is set now. `"off"`: it removes nothing. `"other"`: a rule set in BirdNET-Go that Watcher does not offer, such as 45 days. */
   keep: RetentionChoice | "off" | "other";
   /** The age at which BirdNET-Go removes a recording, when it goes by age and the age is a whole number of days. */
   days: number | null;
   /** Going by space: how full the disk may get, in percent, before the oldest recordings are removed. */
   spacePercent: number;
-  /** From this fullness, in percent, Kestrel switches a time limit to "until space runs low" by itself, and refuses to set one. */
+  /** From this fullness, in percent, Watcher switches a time limit to "until space runs low" by itself, and refuses to set one. */
   guardPercent: number;
   /** Null when neither Home Assistant nor BirdNET-Go could say. */
   storage: RetentionStorage | null;
@@ -263,9 +263,9 @@ export interface RecordingRetention {
   canChange: boolean;
 }
 
-/** How many camera clips Kestrel keeps for some set of visits, and the space they take. */
+/** How many camera clips Watcher keeps for some set of visits, and the space they take. */
 export interface ClipTotals { count: number; bytes: number }
-/** `kestrel/clips/storage`. With an age limit, `count` / `bytes` are only the clips from before it (what deleting them would remove). */
+/** `watcher/clips/storage`. With an age limit, `count` / `bytes` are only the clips from before it (what deleting them would remove). */
 export interface ClipStorage extends ClipTotals {
   /** When the oldest kept clip's visit started, in milliseconds. */
   oldestAt: number | null;
@@ -318,7 +318,7 @@ export interface ReferenceSounds {
   state: "ready" | "none" | "unavailable";
   clips: ReferenceClip[];
 }
-/** What Home Assistant hands the panel: the toolkit's slice of it, with the calls Kestrel makes typed more strictly. */
+/** What Home Assistant hands the panel: the toolkit's slice of it, with the calls Watcher makes typed more strictly. */
 export interface HomeAssistant extends LuHomeAssistant {
   callWS<T = unknown>(message: Record<string, unknown>): Promise<T>;
   connection: HassConnection & {
@@ -327,9 +327,9 @@ export interface HomeAssistant extends LuHomeAssistant {
   };
   user?: NonNullable<LuHomeAssistant["user"]> & { id?: string };
 }
-export interface KestrelCardConfig { type?: string; view?: "live" | "visit" | "wildlife" | "insights" | "people"; }
+export interface WatcherCardConfig { type?: string; view?: "live" | "visit" | "wildlife" | "insights" | "people"; }
 export type PeoplePushType = "person_visit_new" | "person_visit_updated" | "person_visit_deleted" | "people_changed";
-export interface KestrelPush {
+export interface WatcherPush {
   type?: "event";
   event?: { type: "visit_new" | "visit_updated" | "visit_deleted" | "camera" | "checker" | PeoplePushType; data: unknown };
 }

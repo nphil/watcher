@@ -1,4 +1,4 @@
-/* The mini Home Assistant around Kestrel's panel: frame (docked sidebar or drawer), `ha-panel-custom`, themes and `hass`.
+/* The mini Home Assistant around Watcher's panel: frame (docked sidebar or drawer), `ha-panel-custom`, themes and `hass`.
  * Assembled the way lucent-ha's dev/harness.ts does it (MIT, same owner), without the specimen machinery. */
 import type { HomeAssistant } from "lucent-ha";
 import { HaFrame } from "./frame.ts";

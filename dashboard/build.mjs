@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const outDir = resolve(root, "../custom_components/kestrel/frontend");
+const outDir = resolve(root, "../custom_components/watcher/frontend");
 const result = await build({
   entryPoints: [resolve(root, "src/main.ts")],
   bundle: true,
   write: false,
-  outfile: resolve(root, ".build/kestrel.js"),
+  outfile: resolve(root, ".build/watcher.js"),
   format: "esm",
   platform: "browser",
   target: "es2021",
@@ -27,12 +27,12 @@ const gzipBytes = gzipSync(bytes, { level: 9 }).byteLength;
 // The budget was 96 KiB (90.8 KB gzipped at 1.4.1). The wildlife features (periods, species facts, spectrograms, the two cards and their editors) add about 10.9 KB: 101.7 KB now.
 // Raised to 120 KiB for the People tab (visits, teaching, the manager and the settings): about 8 KB gzipped on top of the 110.8 KB before it (121.6 KB now).
 const budgetBytes = 120 * 1024;
-if (gzipBytes > budgetBytes) throw new Error(`Kestrel bundle is ${gzipBytes} bytes gzipped; limit is ${budgetBytes} bytes.`);
+if (gzipBytes > budgetBytes) throw new Error(`Watcher bundle is ${gzipBytes} bytes gzipped; limit is ${budgetBytes} bytes.`);
 const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
-const filename = `kestrel.${digest}.js`;
+const filename = `watcher.${digest}.js`;
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) {
-  if (/^kestrel\.[a-f0-9]{16}\.js$/.test(old) && old !== filename) unlinkSync(resolve(outDir, old));
+  if (/^watcher\.[a-f0-9]{16}\.js$/.test(old) && old !== filename) unlinkSync(resolve(outDir, old));
 }
 writeFileSync(resolve(outDir, filename), bytes);
 console.log(`Built ${filename} (${gzipBytes} bytes gzipped).`);

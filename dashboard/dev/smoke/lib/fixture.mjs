@@ -4,7 +4,7 @@
 //   runSmoke("name", async (fx) => { ... fx.check("what", ok, "detail") ... })
 //
 // Every script takes `--size WxH` (default 1280x800) and `--theme flat-light|flat-dark|glass-light|glass-dark` (default flat-light),
-// prints one PASS / FAIL / SKIP line per check and exits non-zero when a check failed. Screenshots go to $OUT (default /tmp/kestrel-smoke).
+// prints one PASS / FAIL / SKIP line per check and exits non-zero when a check failed. Screenshots go to $OUT (default /tmp/watcher-smoke).
 // Run browsers politely on this busy host:  taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-back.mjs --size 390x844
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 import { startServer } from "../../serve.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-export const OUT = process.env.OUT ?? "/tmp/kestrel-smoke";
-export const MEDIA_PATH = "/api/kestrel/media/";
+export const OUT = process.env.OUT ?? "/tmp/watcher-smoke";
+export const MEDIA_PATH = "/api/watcher/media/";
 export const THEMES = ["flat-light", "flat-dark", "glass-light", "glass-dark"];
 
 export const flag = (argv, name, fallback) => {
@@ -29,7 +29,7 @@ const PAGE_HELPERS = `
     root.querySelectorAll("*").forEach((el) => el.shadowRoot && window.__deep(el.shadowRoot, selector, out));
     return out;
   };
-  window.__panelRoot = () => window.__deep(document, "kestrel-panel")[0]?.shadowRoot ?? null;
+  window.__panelRoot = () => window.__deep(document, "watcher-panel")[0]?.shadowRoot ?? null;
   window.__shown = (el) => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })); };
   window.__inViewport = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
 `;
@@ -120,7 +120,7 @@ export async function launch({ name, size, theme }) {
       await fx.waitForPanel();
     },
     async waitForPanel() {
-      await page.waitForFunction(() => window.__panelRoot?.()?.querySelector("kestrel-lu-app-shell"), null, { timeout: 30000 });
+      await page.waitForFunction(() => window.__panelRoot?.()?.querySelector("watcher-lu-app-shell"), null, { timeout: 30000 });
     },
 
     /** Runs `fn(deep, arg)` inside the page; `deep(root, selector)` finds elements through shadow roots. */
@@ -143,19 +143,19 @@ export async function launch({ name, size, theme }) {
     /** Browser Back (what the phone's Back does). */
     async back() { await page.evaluate(() => history.back()).catch(() => undefined); /* leaving the page destroys the context mid-call */ await fx.settle(450); },
     async key(name) { await page.keyboard.press(name); await fx.settle(450); },
-    left: () => /^\/kestrel(\/|$)/.test(new URL(page.url()).pathname) === false,
+    left: () => /^\/watcher(\/|$)/.test(new URL(page.url()).pathname) === false,
 
     /** Panel pieces. Everything is looked up through shadow roots. */
     panel: {
-      view: () => fx.ev(() => window.__panelRoot()?.querySelector("kestrel-lu-view-stack")?.current ?? null),
+      view: () => fx.ev(() => window.__panelRoot()?.querySelector("watcher-lu-view-stack")?.current ?? null),
       navCurrent: () => fx.ev((deep) => deep(window.__panelRoot(), 'a[aria-current="page"]').filter((a) => window.__shown(a)).map((a) => a.getAttribute("href")).filter(Boolean).pop() ?? null),
-      layerOpen: (layer) => fx.ev((deep, wanted) => deep(window.__panelRoot(), `kestrel-lu-sheet[layer="${wanted}"]`).some((sheet) => sheet.hasAttribute("open")), layer),
+      layerOpen: (layer) => fx.ev((deep, wanted) => deep(window.__panelRoot(), `watcher-lu-sheet[layer="${wanted}"]`).some((sheet) => sheet.hasAttribute("open")), layer),
       speciesOpen: () => fx.panel.layerOpen("species"),
       count: (selector) => fx.ev((deep, wanted) => deep(window.__panelRoot(), wanted).filter((el) => window.__shown(el)).length, selector),
     },
     /** Taps a tab link of the app shell (any width: rail, pill bar or bottom bar). */
     async tab(id) {
-      const link = page.locator(`kestrel-lu-nav a[href$="/${id}"]:visible`).first();
+      const link = page.locator(`watcher-lu-nav a[href$="/${id}"]:visible`).first();
       await link.click({ timeout: 8000 });
       await fx.settle(500);
     },

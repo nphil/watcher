@@ -87,7 +87,7 @@ export function recentSighting(camera: Camera, now = Date.now()): CameraDetectio
   return at !== null && now - at <= SIGHTING_WINDOW_MS ? detection : null;
 }
 
-const FILTER_KEY = "kestrel.wildlife.filter";
+const FILTER_KEY = "watcher.wildlife.filter";
 
 function readFilter(): SpeciesFilter {
   try {
@@ -109,7 +109,7 @@ export function rememberFilter(filter: SpeciesFilter): void {
   try { window.sessionStorage.setItem(FILTER_KEY, filter); } catch { /* the choice still holds for this page */ }
 }
 
-const PERIOD_KEY = "kestrel.wildlife.period";
+const PERIOD_KEY = "watcher.wildlife.period";
 
 function readPeriod(): SpeciesPeriod {
   try { return asPeriod(window.sessionStorage.getItem(PERIOD_KEY)); } catch { return DEFAULT_PERIOD; }

@@ -8,10 +8,10 @@ import "./cards-page.ts";
 import type { Camera, DetectionBox, DetectionFrame, Health, ModelCall, RangeFilter, RecordingRetention, ReferenceClip, ReferenceSounds, RetentionChoice, Settings, Species, Visit, VisitDetections } from "../src/types.ts";
 
 const now = Date.now();
-/** Unsigned media path, the shape of the integration's route (`/api/kestrel/media/<kind>/<id>`). The fake server signs it per response (see `signed`). */
-const media = (kind: string, id: string | number): string => `/api/kestrel/media/${kind}/${encodeURIComponent(String(id))}`;
+/** Unsigned media path, the shape of the integration's route (`/api/watcher/media/<kind>/<id>`). The fake server signs it per response (see `signed`). */
+const media = (kind: string, id: string | number): string => `/api/watcher/media/${kind}/${encodeURIComponent(String(id))}`;
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z]+/g, "-");
-/** A species with no photo of its own: the reference photo and the link to who took it (`kestrel/species` carries both, or neither). */
+/** A species with no photo of its own: the reference photo and the link to who took it (`watcher/species` carries both, or neither). */
 const reference = (name: string): Pick<Species, "referenceImage" | "referenceImageInfoUrl"> => ({ referenceImage: media("reference", slug(name)), referenceImageInfoUrl: media("reference-info", slug(name)) });
 const cameras: Camera[] = [
   { id: 88, name: "Backyard", nvrCardId: 88, online: true, health: "ok", drops1h: 0, wildlife: true, lastDetection: { species: "Northern Cardinal", at: now - 3_000, visitId: "fixture-visit-1", kind: "seen", grp: "bird" } },
@@ -33,13 +33,13 @@ const createVisit = (): Visit => ({
 let visit = createVisit();
 let previousVisit: Visit | null = null;
 // The alert modes live in sessionStorage, so a reload shows what was saved (the real plugin keeps them in its database).
-const MODES_KEY = "kestrel-harness-alert-modes";
-const CHECKER_KEY = "kestrel-harness-checker-modes";
+const MODES_KEY = "watcher-harness-alert-modes";
+const CHECKER_KEY = "watcher-harness-checker-modes";
 let settings: Settings = { mutedSpecies: [], heardNotify: "new_only", seenAlertModes: JSON.parse(window.sessionStorage.getItem(MODES_KEY) ?? "{}"), seenCheckerModes: JSON.parse(window.sessionStorage.getItem(CHECKER_KEY) ?? "{}") };
 let rangeFilter: RangeFilter = { threshold: 0.03, speciesCount: 150, latitude: 44.5, longitude: -76.5, updatedAt: "2026-10-03T06:00:00Z", rebuilding: false, canChange: true };
-// Kept recordings (`kestrel/recording/keep/get` and `/set`), by visit id. Harness setting `keep=none` means BirdNET-Go has nothing to lock for any recording; `keep=fail` makes a change fail.
+// Kept recordings (`watcher/recording/keep/get` and `/set`), by visit id. Harness setting `keep=none` means BirdNET-Go has nothing to lock for any recording; `keep=fail` makes a change fail.
 const keptRecordings = new Set<string>();
-// Saved camera clips (`kestrel/clips/storage` and `kestrel/clips/delete`): 312 clips over about seven months, 1 in 17 from a visit marked "Not an animal" or "Can't tell".
+// Saved camera clips (`watcher/clips/storage` and `watcher/clips/delete`): 312 clips over about seven months, 1 in 17 from a visit marked "Not an animal" or "Can't tell".
 // Harness settings: `admin=0` is a signed-in non-administrator, `clipfail=1` makes every clip request fail, `clipdelay=ms` slows a delete so its progress can be seen.
 interface FakeClip { startedAt: number; bytes: number; notAnimal: boolean; unconfirmed: boolean }
 let clips: FakeClip[] = Array.from({ length: 312 }, (_, index) => ({ startedAt: now - (index + 1) * 0.67 * 86_400_000, bytes: 3_000_000 + ((index * 37) % 31) * 100_000, notAnimal: index % 17 === 3, unconfirmed: index % 11 === 5 }));
@@ -142,7 +142,7 @@ generatedVisits.push(shaped("fixture-visit-4x3", 103, 4 / 3, 15, 0.88), shaped("
 
 // ---- real data: a visit of your own ------------------------------------------------------------------------------------------------------------------
 // `dev/fixtures/local/<visit id>.json` (git-ignored) is a visit exactly as the plugin serves it, `detections` included, and `<visit id>.mp4` beside it its clip (dev/serve.mjs hands both
-// out). Open /kestrel/visit?v=<visit id>. Edit the file (the offset, say) and reload the page: nothing is kept.
+// out). Open /watcher/visit?v=<visit id>. Edit the file (the offset, say) and reload the page: nothing is kept.
 /** The unsigned path the plugin puts in a visit for a picture, clip or recording (`media/clip/<id>`, whatever comes before it). */
 const PLUGIN_MEDIA = /(?:^|\/)media\/(snap|crop|clip|audio|species|camera|live|birdnet_audio)\/([^?#]+)/;
 const ownMedia = (value: unknown): unknown => {
@@ -166,12 +166,12 @@ const knownVisit = (id: string): boolean => id === visit.id || id === "fixture-h
 /** A visit the fixtures do not know may be one of your own: when it is, it joins the generated ones before the question is answered (so correcting it works like the others). */
 async function adopt(message: Record<string, unknown>): Promise<void> {
   const id = String(message.visit_id ?? "");
-  if (message.type !== "kestrel/visit" || !id || knownVisit(id)) return;
+  if (message.type !== "watcher/visit" || !id || knownVisit(id)) return;
   const own = await ownVisit(id);
   if (own) generatedVisits.push(own);
 }
 
-// ---- the bench: fake wildlife on demand (tools/kestrel_bench) ----------------------------------------------------------------------------------------
+// ---- the bench: fake wildlife on demand (tools/watcher_bench) ----------------------------------------------------------------------------------------
 // With `?bench=1` this page also shows what the bench's own little plugin holds. The bench serves it as `dev/fixtures/local/bench.json` (`{ visits, species }`, as the plugin's routes answer
 // them) and it is read again before every answer, so a visit the bench just made is in the very next list. Its visits join the generated ones, so they open and can be corrected like the others.
 const benchIds = new Set<string>();
@@ -203,7 +203,7 @@ async function refreshBench(): Promise<void> {
 }
 const health: Health = { detector: { name: "EVA Wildlife", provider: "ONNX", avgMs: 38, checksToday: 124 }, gpu: { usedMiB: 3900, totalMiB: 23040, util: 22 }, cameras: [{ id: 88, checksToday: 80, emptyChecksToday: 11, visitsToday: 4, alerts: { days: 30, allowed: 41, held: 17, reviewedAllowed: 12, notAnimalAllowed: 5, unknownAllowed: 2, confirmedHeld: 3 }, checker: { mode: "auto", state: "active", learning: { real: 120, notAnimal: 85, need: 30 }, activeSince: now - 3 * 86_400_000, passedOn: { real: 34, notAnimal: 41, dates: 12, held: 19 } } }, { id: 103, checksToday: 26, emptyChecksToday: 5, visitsToday: 2, alerts: { days: 30, allowed: 9, held: 0, reviewedAllowed: 0, notAnimalAllowed: 0, unknownAllowed: 1, confirmedHeld: 0 }, checker: { mode: "auto", state: "learning", learning: { real: 12, notAnimal: 45, need: 30 } } }, { id: 104, checksToday: 18, emptyChecksToday: 2, visitsToday: 1, checker: { mode: "off", state: "off", learning: { real: 0, notAnimal: 0, need: 30 } } }], storage: { dbMB: 41.4, mediaMB: 98.2, budgetMB: 300 }, clips: { stored: { count: 312, bytes: 1_400_000_000 } }, birdnet: { online: true, lastHeardAt: new Date(now - 11 * 60_000).toISOString() }, corrections: { total: 18, sinceRetrain: 4 } };
 
-// ---- reference recordings: what `kestrel/species/reference` answers (Xeno-canto, or iNaturalist when there is no key) ------------------------------
+// ---- reference recordings: what `watcher/species/reference` answers (Xeno-canto, or iNaturalist when there is no key) ------------------------------
 // The panel never talks to those sites: every clip is a signed media link (`species_sound`), which dev/serve.mjs answers with dev/fixtures/call.mp3.
 const xenoCanto = (number: number, kind: "song" | "call", credit: string, seconds: number): ReferenceClip => ({ id: `xc-${number}`, kind, label: kind === "song" ? "Song" : "Call", source: "xeno-canto", sourceName: "Xeno-canto", credit, licence: "CC BY-NC-SA 4.0", quality: "A", seconds, page: `https://xeno-canto.org/${number}`, url: media("species_sound", `xc-${number}`) });
 const iNaturalist = (observation: number, label: string, credit: string, seconds: number): ReferenceClip => ({ id: `inat-${observation}`, kind: "other", label, source: "inaturalist", sourceName: "iNaturalist", credit, licence: "CC BY-NC", quality: null, seconds, page: `https://www.inaturalist.org/observations/${observation}`, url: media("species_sound", `inat-${observation}`) });
@@ -229,9 +229,9 @@ function referenceAnswer(name: string): ReferenceSounds {
 // The harness stands for that with `?authSig=e<epoch>`: a payload built after `__ha.restart()` carries the NEW epoch, a payload fetched
 // before keeps the OLD one, and a test's request interceptor answers 401 for an old epoch (see dev/smoke/lib/fixture.mjs).
 // Harness settings come from the address on the FIRST load (`?theme= &toolbar=1 &sidebar= &kiosk=1 &safe=t,r,b,l &latency=ms &epoch=N`), are kept
-// in sessionStorage for this tab, and are removed from the address, so the panel's own addresses stay exactly /kestrel/<view>[?s=|?v=] and a
+// in sessionStorage for this tab, and are removed from the address, so the panel's own addresses stay exactly /watcher/<view>[?s=|?v=] and a
 // reload keeps the theme and the signing epoch (the server did not restart because the page did).
-const SETTINGS_KEY = "kestrel-harness";
+const SETTINGS_KEY = "watcher-harness";
 const SETTING_NAMES = ["theme", "epoch", "toolbar", "sidebar", "kiosk", "safe", "latency", "admin", "clipfail", "clipdelay", "clip", "keep", "bench", "quiet", "cards", "fail", "about", "spectrogram", "recordings", "retentionfail", "alerts", "stale", "checker", "people", "engine"];
 const settings0: Record<string, string> = (() => {
   try { return JSON.parse(window.sessionStorage.getItem(SETTINGS_KEY) ?? "{}") as Record<string, string>; } catch { return {}; }
@@ -250,7 +250,7 @@ const remember = (name: string, value: string): void => { settings0[name] = valu
 // `clip=ready`: the fixture visit already has its clip (otherwise it is still being saved until the toolbar's "Processing visit" runs).
 if (setting("clip") === "ready") visit = withTrack({ ...visit, clip: { state: "ready", url: media("clip", visit.id) } });
 
-const MEDIA_PREFIX = "/api/kestrel/media/";
+const MEDIA_PREFIX = "/api/watcher/media/";
 const LATENCY_MS = Number(setting("latency") ?? 40);
 const delay = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
 let epoch = Number(setting("epoch") ?? 0) || 0;
@@ -263,12 +263,12 @@ function signed<T>(value: T): T {
 }
 
 // ---- the wildlife features (dev/wildlife-fixtures.ts): periods, a species' facts, highlights, the weather and spectrogram of recordings ----------------
-// Harness settings: `quiet=1` is a day nothing has come yet ("Today" is empty), `fail=period,highlights,recordings` makes those questions fail, `cards=1` shows the two Kestrel cards at /kestrel/cards,
+// Harness settings: `quiet=1` is a day nothing has come yet ("Today" is empty), `fail=period,highlights,recordings` makes those questions fail, `cards=1` shows the two Watcher cards at /watcher/cards,
 // `spectrogram=trouble` makes the recordings' pictures go wrong in turn (not ready the first time, a failing server, slow to draw, never drawn: see recordingsAnswer).
 const wildlife = (): WildlifeFixtures => ({ visits: [visit, ...generatedVisits], storied: new Set(species.map((item) => item.species)), scientific: (name) => SCIENTIFIC[name] ?? null, quiet: setting("quiet") === "1" });
 const fails = (what: string): boolean => (setting("fail") ?? "").split(",").includes(what);
-// Bird recordings (`kestrel/recording_retention/get` and `/set`): a 30 GB share holding 4.2 GB, kept for 30 days, 12 recordings kept for good. Harness setting `recordings=` picks where it starts:
-// `60`, `90`, `space` (until space runs low), `off` (nothing is removed), `other` (a rule Kestrel doesn't offer), `full` (92% full), `unknown` (the space can't be read), `fail` (BirdNET-Go doesn't answer).
+// Bird recordings (`watcher/recording_retention/get` and `/set`): a 30 GB share holding 4.2 GB, kept for 30 days, 12 recordings kept for good. Harness setting `recordings=` picks where it starts:
+// `60`, `90`, `space` (until space runs low), `off` (nothing is removed), `other` (a rule Watcher doesn't offer), `full` (92% full), `unknown` (the space can't be read), `fail` (BirdNET-Go doesn't answer).
 // `retentionfail=1` makes a change fail and `admin=0` is a non-administrator. A time limit is refused while the storage is 90% full, as the integration does.
 const startRecordings = setting("recordings");
 let retention: RecordingRetention = {
@@ -276,13 +276,13 @@ let retention: RecordingRetention = {
   storage: startRecordings === "unknown" ? null : { usedBytes: startRecordings === "full" ? 27_600_000_000 : 4_200_000_000, totalBytes: 30_000_000_000 }, canChange: setting("admin") !== "0",
 };
 // The sheet's answer never waits for Wikipedia (as on the server): the first time a species is opened it says `descriptionPending` and the words come from
-// `kestrel/species/description` about two seconds later, which is when the loading state in the About block shows. After that the words are "kept" and come with
+// `watcher/species/description` about two seconds later, which is when the loading state in the About block shows. After that the words are "kept" and come with
 // the sheet at once. `about=now` skips the waiting (the words are always there at once); `fail=description` makes the late answer fail.
 const ABOUT_DELAY_MS = 2_000;
 const describedSpecies = new Set<string>();
 const speciesList = (): Species[] => [...benchSpecies, ...species.filter((item) => !benchSpecies.some((own) => own.species === item.species))];
 
-// ---- the camera-alert review (`kestrel/review` with scope camera_alerts) --------------------------------------------------------------------------------
+// ---- the camera-alert review (`watcher/review` with scope camera_alerts) --------------------------------------------------------------------------------
 // Harness settings: `alerts=empty` is a queue with nothing in it; `fail=alertsave` makes saving an answer fail; `fail=alerts` makes loading the queue fail. The last card has no picture.
 const alertVisit = (n: number, species: string, extra: Partial<Visit> = {}): Visit => ({ ...createVisit(), id: `fx-alert-${n}`, camera: { id: 88, name: "Backyard" }, startedAt: now - n * 37 * 60_000, species, grp: "mammal", status: "auto", score: 0.7, heard: null, firstEver: false, clip: { state: "none" }, suggestions: [{ species: "Common Raccoon", why: "model" }], snapshot: media("snapshot", `fx-alert-${n}`), crop: media("crop", `fx-alert-${n}`), seenAlert: { allowed: true, reason: "allowed" }, cropRevision: 1, ...extra });
 // `alerts=groups`: the plugin's two obvious groups next to one uncertain visit: held by an alert rule (answered together as "Not an animal") and followed,
@@ -311,42 +311,42 @@ const serverRevision = (): number => setting("stale") === "picture" ? 2 : 1;
 
 function answerAlert(type: string, message: Record<string, unknown>): unknown {
   const id = String(message.visit_id);
-  if (type === "kestrel/visit") {
+  if (type === "watcher/visit") {
     const item = alertQueue.find((candidate) => candidate.id === id) ?? alertDone.get(id);
     return item && { ...item, cropRevision: serverRevision() };
   }
-  if (type === "kestrel/visit/undo") {
+  if (type === "watcher/visit/undo") {
     const before = alertDone.get(id);
     if (!before) throw Object.assign(new Error("Undo window has expired"), { code: "conflict" });
     alertDone.delete(id);
     alertQueue.unshift(before);
     return before;
   }
-  if (fails("alertsave")) throw new Error("Kestrel could not save that");
+  if (fails("alertsave")) throw new Error("Watcher could not save that");
   const at = alertQueue.findIndex((item) => item.id === id);
   if (at < 0) throw Object.assign(new Error("Visit not found"), { code: "not_found" });
   const current = alertQueue[at];
-  if (message.crop_revision !== undefined && message.crop_revision !== serverRevision()) throw Object.assign(new Error("Kestrel returned HTTP 409"), { code: "conflict" });
-  const target = type === "kestrel/visit/confirm" ? current.species : String(message.species ?? "unknown");
-  if (type === "kestrel/visit/confirm" && (target === "not_animal" || target === "unknown")) throw Object.assign(new Error("Pick a species instead"), { code: "invalid_format" });
+  if (message.crop_revision !== undefined && message.crop_revision !== serverRevision()) throw Object.assign(new Error("Watcher returned HTTP 409"), { code: "conflict" });
+  const target = type === "watcher/visit/confirm" ? current.species : String(message.species ?? "unknown");
+  if (type === "watcher/visit/confirm" && (target === "not_animal" || target === "unknown")) throw Object.assign(new Error("Pick a species instead"), { code: "invalid_format" });
   alertQueue.splice(at, 1);
   alertDone.set(id, current);
-  return { ...current, species: target === "not_animal" ? "Not an animal" : target, status: type === "kestrel/visit/confirm" ? "confirmed" : target === "not_animal" ? "not_animal" : target === "unknown" ? "unknown" : "corrected" };
+  return { ...current, species: target === "not_animal" ? "Not an animal" : target, status: type === "watcher/visit/confirm" ? "confirmed" : target === "not_animal" ? "not_animal" : target === "unknown" ? "unknown" : "corrected" };
 }
 
 const peopleAnswer = createPeopleFixtures(now);
 
 function answer(message: Record<string, unknown>): unknown {
   const type = String(message.type ?? "");
-  if (type.startsWith("kestrel/people/")) return peopleAnswer(message, { fails, setting });
+  if (type.startsWith("watcher/people/")) return peopleAnswer(message, { fails, setting });
   let result: unknown;
-  if (type === "kestrel/cameras") result = cameras;
-    else if ((type === "kestrel/visit/correct" || type === "kestrel/visit/confirm" || type === "kestrel/visit/undo" || type === "kestrel/visit") && alertId(message)) result = answerAlert(type, message);
-    else if (type === "kestrel/review" && message.scope === "camera_alerts") {
-      if (fails("alerts")) throw new Error("Kestrel could not load the alert queue");
+  if (type === "watcher/cameras") result = cameras;
+    else if ((type === "watcher/visit/correct" || type === "watcher/visit/confirm" || type === "watcher/visit/undo" || type === "watcher/visit") && alertId(message)) result = answerAlert(type, message);
+    else if (type === "watcher/review" && message.scope === "camera_alerts") {
+      if (fails("alerts")) throw new Error("Watcher could not load the alert queue");
       result = { items: alertQueue.filter((item) => !message.camera_id || String(item.camera.id) === message.camera_id) };
     }
-    else if (type === "kestrel/visits") {
+    else if (type === "watcher/visits") {
       const wanted = typeof message.species === "string" ? message.species : null;
       const kind = message.kind === "seen" || message.kind === "heard" ? message.kind : null;
       const limit = Math.min(50, Math.max(1, Number(message.limit ?? 24)));
@@ -355,76 +355,76 @@ function answer(message: Record<string, unknown>): unknown {
       const items = all.slice(0, limit);
       result = { items, next: all.length > limit ? startedMs(items[items.length - 1]) : null };
     }
-    else if (type === "kestrel/visit" && generatedVisits.some((item) => item.id === message.visit_id)) result = generatedVisits.find((item) => item.id === message.visit_id);
-    else if (type === "kestrel/visit" && !knownVisit(String(message.visit_id))) throw Object.assign(new Error("Not found"), { code: "not_found" });
-    else if (type === "kestrel/visit") result = message.visit_id === "fixture-heard-1" ? { ...visit, id: "fixture-heard-1", kind: "heard", species: "Common Raccoon", snapshot: null, crop: null, clip: { state: "none" }, detections: undefined, audio: media("audio", "fixture-heard-1"), audioOriginal: media("audio-original", "fixture-heard-1"), audioInfo: { state: "ready", segment: { start: 3.2, end: 8.1 }, cleaned: true, method: "gate" }, heard: null } : visit;
-    else if (type === "kestrel/visit/correct" && generatedVisits.some((item) => item.id === message.visit_id)) {
+    else if (type === "watcher/visit" && generatedVisits.some((item) => item.id === message.visit_id)) result = generatedVisits.find((item) => item.id === message.visit_id);
+    else if (type === "watcher/visit" && !knownVisit(String(message.visit_id))) throw Object.assign(new Error("Not found"), { code: "not_found" });
+    else if (type === "watcher/visit") result = message.visit_id === "fixture-heard-1" ? { ...visit, id: "fixture-heard-1", kind: "heard", species: "Common Raccoon", snapshot: null, crop: null, clip: { state: "none" }, detections: undefined, audio: media("audio", "fixture-heard-1"), audioOriginal: media("audio-original", "fixture-heard-1"), audioInfo: { state: "ready", segment: { start: 3.2, end: 8.1 }, cleaned: true, method: "gate" }, heard: null } : visit;
+    else if (type === "watcher/visit/correct" && generatedVisits.some((item) => item.id === message.visit_id)) {
       const at = generatedVisits.findIndex((item) => item.id === message.visit_id);
       const target = String(message.species ?? "unknown");
       generatedVisits[at] = { ...generatedVisits[at], species: target === "not_animal" ? "Not an animal" : target === "unknown" ? "Unidentified animal" : target, status: target === "not_animal" ? "not_animal" : target === "unknown" ? "unknown" : "corrected" };
       result = generatedVisits[at];
     }
-    else if (type === "kestrel/visit/correct") {
+    else if (type === "watcher/visit/correct") {
       previousVisit = visit;
       const target = String(message.species ?? "unknown");
       visit = { ...visit, species: target === "not_animal" ? "Not an animal" : target === "unknown" ? "Unidentified animal" : target, status: target === "not_animal" ? "not_animal" : target === "unknown" ? "unknown" : "corrected" };
       result = visit;
-    } else if (type === "kestrel/visit/confirm") {
+    } else if (type === "watcher/visit/confirm") {
       previousVisit = visit;
       visit = { ...visit, status: "confirmed" };
       result = visit;
-    } else if (type === "kestrel/visit/undo") {
+    } else if (type === "watcher/visit/undo") {
       if (previousVisit) visit = previousVisit;
       previousVisit = null;
       result = { ok: true };
-    } else if (type === "kestrel/review") result = { items: [...(visit.status === "auto" ? [visit] : []), ...tieredVisits.filter((item) => item.tier === "check"), ...generatedVisits.filter((item) => benchIds.has(item.id) && item.tier === "check")] };
-    else if (type === "kestrel/species") {
-      if (fails("period") && message.period && message.period !== "all") throw new Error("Kestrel could not count that period");
+    } else if (type === "watcher/review") result = { items: [...(visit.status === "auto" ? [visit] : []), ...tieredVisits.filter((item) => item.tier === "check"), ...generatedVisits.filter((item) => benchIds.has(item.id) && item.tier === "check")] };
+    else if (type === "watcher/species") {
+      if (fails("period") && message.period && message.period !== "all") throw new Error("Watcher could not count that period");
       result = speciesAnswer(speciesList(), message.period, wildlife());
     }
-    else if (type === "kestrel/species/detail") {
+    else if (type === "watcher/species/detail") {
       const sheet = detailAnswer(benchSpecies.find((item) => item.species === message.species) ?? species.find((item) => item.species === message.species) ?? species[0], wildlife());
       result = setting("about") === "now" || describedSpecies.has(String(message.species)) ? sheet : { ...sheet, description: null, descriptionSource: null, descriptionPending: true };
     }
-    else if (type === "kestrel/species/description") {
-      if (fails("description")) throw new Error("Kestrel could not look that up");
+    else if (type === "watcher/species/description") {
+      if (fails("description")) throw new Error("Watcher could not look that up");
       const name = String(message.species ?? "");
       const sheet = detailAnswer(benchSpecies.find((item) => item.species === name) ?? species.find((item) => item.species === name) ?? species[0], wildlife());
       describedSpecies.add(name);
       result = { species: name, scientific: sheet.scientific, description: sheet.description, descriptionSource: sheet.descriptionSource };
     }
-    else if (type === "kestrel/highlights") {
-      if (fails("highlights")) throw new Error("Kestrel could not look that up");
+    else if (type === "watcher/highlights") {
+      if (fails("highlights")) throw new Error("Watcher could not look that up");
       result = highlightsAnswer(speciesList(), message.period, message.kind, wildlife());
     }
-    else if (type === "kestrel/recordings") {
-      if (fails("recordings")) throw new Error("Kestrel could not look that up");
+    else if (type === "watcher/recordings") {
+      if (fails("recordings")) throw new Error("Watcher could not look that up");
       result = recordingsAnswer(message.visit_ids, media, setting("spectrogram") === "trouble");
     }
-    else if (type === "kestrel/species/reference") result = referenceAnswer(String(message.species ?? ""));
-    else if (type === "kestrel/labels") result = species.map((item) => item.species).concat(["House Finch", "Blue Jay", "Common Raccoon"]);
-    else if (type === "kestrel/health") result = setting("checker") === "none" ? { ...health, cameras: health.cameras.map(({ checker: _checker, ...rest }) => rest) } : health;
-    else if (type === "kestrel/settings/get") result = setting("checker") === "none" ? { ...settings, seenCheckerModes: undefined } : settings;
-    else if (type === "kestrel/settings/set") { if (fails("settingsave")) throw new Error("Kestrel could not save that"); settings = { ...settings, ...(message.settings as Partial<Settings>) }; window.sessionStorage.setItem(MODES_KEY, JSON.stringify(settings.seenAlertModes ?? {})); window.sessionStorage.setItem(CHECKER_KEY, JSON.stringify(settings.seenCheckerModes ?? {})); result = settings; }
-    else if (type === "kestrel/range_filter/get") result = rangeFilter;
-    else if (type === "kestrel/range_filter/set") {
+    else if (type === "watcher/species/reference") result = referenceAnswer(String(message.species ?? ""));
+    else if (type === "watcher/labels") result = species.map((item) => item.species).concat(["House Finch", "Blue Jay", "Common Raccoon"]);
+    else if (type === "watcher/health") result = setting("checker") === "none" ? { ...health, cameras: health.cameras.map(({ checker: _checker, ...rest }) => rest) } : health;
+    else if (type === "watcher/settings/get") result = setting("checker") === "none" ? { ...settings, seenCheckerModes: undefined } : settings;
+    else if (type === "watcher/settings/set") { if (fails("settingsave")) throw new Error("Watcher could not save that"); settings = { ...settings, ...(message.settings as Partial<Settings>) }; window.sessionStorage.setItem(MODES_KEY, JSON.stringify(settings.seenAlertModes ?? {})); window.sessionStorage.setItem(CHECKER_KEY, JSON.stringify(settings.seenCheckerModes ?? {})); result = settings; }
+    else if (type === "watcher/range_filter/get") result = rangeFilter;
+    else if (type === "watcher/range_filter/set") {
       const threshold = Number(message.threshold);
       rangeFilter = { ...rangeFilter, threshold, speciesCount: Math.round(4.5 / threshold), updatedAt: new Date().toISOString() };
       result = rangeFilter;
     }
-    else if (type === "kestrel/recording/keep/get" || type === "kestrel/recording/keep/set") {
+    else if (type === "watcher/recording/keep/get" || type === "watcher/recording/keep/set") {
       const admin = setting("admin") !== "0";
       const id = String(message.visit_id);
-      if (type === "kestrel/recording/keep/set") {
+      if (type === "watcher/recording/keep/set") {
         if (!admin) throw Object.assign(new Error("Only a Home Assistant administrator can change this"), { code: "unauthorized" });
         if (setting("keep") === "fail") throw new Error("BirdNET-Go did not change this recording");
         if (message.keep === true) keptRecordings.add(id); else keptRecordings.delete(id);
       }
       result = { keepable: setting("keep") !== "none", kept: keptRecordings.has(id), canChange: admin };
     }
-    else if (type === "kestrel/recording_retention/get" || type === "kestrel/recording_retention/set") {
-      if (startRecordings === "fail") throw new Error("Kestrel couldn't reach BirdNET-Go");
-      if (type === "kestrel/recording_retention/set") {
+    else if (type === "watcher/recording_retention/get" || type === "watcher/recording_retention/set") {
+      if (startRecordings === "fail") throw new Error("Watcher couldn't reach BirdNET-Go");
+      if (type === "watcher/recording_retention/set") {
         if (!retention.canChange) throw Object.assign(new Error("Only a Home Assistant administrator can change this"), { code: "unauthorized" });
         if (setting("retentionfail") === "1") throw new Error("BirdNET-Go did not keep the change");
         const keep = message.keep as RetentionChoice;
@@ -434,10 +434,10 @@ function answer(message: Record<string, unknown>): unknown {
       }
       result = retention;
     }
-    else if (type === "kestrel/clips/storage" || type === "kestrel/clips/delete") {
-      if (setting("clipfail") === "1") throw new Error("Kestrel's camera recorder isn't answering");
+    else if (type === "watcher/clips/storage" || type === "watcher/clips/delete") {
+      if (setting("clipfail") === "1") throw new Error("Watcher's camera recorder isn't answering");
       const admin = setting("admin") !== "0";
-      if (type === "kestrel/clips/storage") {
+      if (type === "watcher/clips/storage") {
         const covered = message.older_than === undefined ? clips : clips.filter((clip) => clip.startedAt < Number(message.older_than));
         result = { ...sumClips(covered), oldestAt: covered.length ? Math.min(...covered.map((clip) => clip.startedAt)) : null, byReason: { notAnimal: sumClips(covered.filter((clip) => clip.notAnimal)), unconfirmed: sumClips(covered.filter((clip) => clip.unconfirmed)) }, canDelete: admin };
       } else {
@@ -458,7 +458,7 @@ function answer(message: Record<string, unknown>): unknown {
   return result;
 }
 
-const WS_TYPES = [...PEOPLE_WS_TYPES, "kestrel/cameras", "kestrel/visits", "kestrel/visit", "kestrel/visit/correct", "kestrel/visit/confirm", "kestrel/visit/undo", "kestrel/review", "kestrel/species", "kestrel/species/detail", "kestrel/species/description", "kestrel/species/reference", "kestrel/highlights", "kestrel/recordings", "kestrel/labels", "kestrel/health", "kestrel/settings/get", "kestrel/settings/set", "kestrel/range_filter/get", "kestrel/range_filter/set", "kestrel/recording/keep/get", "kestrel/recording/keep/set", "kestrel/recording_retention/get", "kestrel/recording_retention/set", "kestrel/clips/storage", "kestrel/clips/delete"];
+const WS_TYPES = [...PEOPLE_WS_TYPES, "watcher/cameras", "watcher/visits", "watcher/visit", "watcher/visit/correct", "watcher/visit/confirm", "watcher/visit/undo", "watcher/review", "watcher/species", "watcher/species/detail", "watcher/species/description", "watcher/species/reference", "watcher/highlights", "watcher/recordings", "watcher/labels", "watcher/health", "watcher/settings/get", "watcher/settings/set", "watcher/range_filter/get", "watcher/range_filter/set", "watcher/recording/keep/get", "watcher/recording/keep/set", "watcher/recording_retention/get", "watcher/recording_retention/set", "watcher/clips/storage", "watcher/clips/delete"];
 let ha: MiniHa;
 let readyTimer: number | undefined;
 
@@ -554,12 +554,12 @@ interface HaControl {
   setKiosk(enable: boolean): void;
 }
 
-// Pushes an event the way the integration would (to the panel's `kestrel/subscribe` stream).
+// Pushes an event the way the integration would (to the panel's `watcher/subscribe` stream).
 window.__emit = pushEvent;
 if (location.pathname === "/" || location.pathname === "/dev/" || location.pathname === "/dev/index.html") history.replaceState(history.state, "", `${PANEL_PREFIX}/live${location.search}${location.hash}`);
 
 const calls: Array<{ type: string; message: Record<string, unknown>; at: number; epoch: number; answeredAt: number | null }> = [];
-ha = mountHa({ theme: themeFromQuery(setting("theme")), sidebar: sidebarFromQuery(), kiosk: setting("kiosk") === "1", safe: safeFromQuery(), setup: (mock) => { for (const type of WS_TYPES) mock.onWS(type, async (message) => { const call = { type, message, at: Date.now(), epoch, answeredAt: null as number | null }; calls.push(call); await delay(LATENCY_MS + (type === "kestrel/clips/delete" ? Number(setting("clipdelay") ?? 0) : 0) + (type === "kestrel/species/description" ? ABOUT_DELAY_MS : 0)); await refreshBench(); await adopt(message); const reply = signed(answer(message)); call.answeredAt = Date.now(); return reply; }); }, create: () => document.createElement(setting("cards") === "1" ? "kestrel-cards-page" : "kestrel-panel") });
+ha = mountHa({ theme: themeFromQuery(setting("theme")), sidebar: sidebarFromQuery(), kiosk: setting("kiosk") === "1", safe: safeFromQuery(), setup: (mock) => { for (const type of WS_TYPES) mock.onWS(type, async (message) => { const call = { type, message, at: Date.now(), epoch, answeredAt: null as number | null }; calls.push(call); await delay(LATENCY_MS + (type === "watcher/clips/delete" ? Number(setting("clipdelay") ?? 0) : 0) + (type === "watcher/species/description" ? ABOUT_DELAY_MS : 0)); await refreshBench(); await adopt(message); const reply = signed(answer(message)); call.answeredAt = Date.now(); return reply; }); }, create: () => document.createElement(setting("cards") === "1" ? "watcher-cards-page" : "watcher-panel") });
 if (setting("admin") === "0") ha.mock.update({ user: { is_admin: false, name: "Guest" } });
 
 let restartTimer: number | undefined;

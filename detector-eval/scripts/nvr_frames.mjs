@@ -16,7 +16,7 @@
 // (`duration` streams and getRecordingStreamThumbnail are NOT used: duration streams stop after ~2.7 s, the
 // thumbnail is a q75 JPEG of the nearest keyframe.)
 //
-// Credentials come from SCRYPTED_USER / SCRYPTED_PASS (source /data/home/Kestrel/.scrypted-cred).
+// Credentials come from SCRYPTED_USER / SCRYPTED_PASS (source /data/home/Watcher/.scrypted-cred).
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import { connectScryptedClient } from '@scrypted/client';
 import { spawn } from 'node:child_process';

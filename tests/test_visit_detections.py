@@ -62,7 +62,7 @@ async def ask(visit: dict) -> tuple[FakeConnection, object]:
     hass = HomeAssistant()
     hass.data.setdefault(DOMAIN, {})["coordinator"] = new_coordinator([visit], hass)
     connection = FakeConnection()
-    await websocket_module.ws_visit(hass, connection, {"id": 1, "type": "kestrel/visit", "visit_id": visit["id"]})
+    await websocket_module.ws_visit(hass, connection, {"id": 1, "type": "watcher/visit", "visit_id": visit["id"]})
     return connection, connection.results[0][1] if connection.results else None
 
 
@@ -72,7 +72,7 @@ class VisitDetectionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.errors, [])
         # Nothing in the boxes is a media path, so the track is exactly what the plugin sent.
         self.assertEqual(visit["detections"], DETECTIONS)
-        self.assertEqual(visit["clip"]["url"], f"/api/kestrel/media/clip/{VISIT_ID}.mp4?authSig=FAKE")
+        self.assertEqual(visit["clip"]["url"], f"/api/watcher/media/clip/{VISIT_ID}.mp4?authSig=FAKE")
 
     async def test_a_visit_without_boxes_stays_without_them(self) -> None:
         old = seen_visit()

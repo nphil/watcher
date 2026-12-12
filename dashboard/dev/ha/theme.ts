@@ -1,4 +1,4 @@
-/* Copied from lucent-ha dev/ha-theme.ts (MIT, same owner) and trimmed for the Kestrel harness. */
+/* Copied from lucent-ha dev/ha-theme.ts (MIT, same owner) and trimmed for the Watcher harness. */
 /** Home Assistant's theme application, replayed on <html> for the harness.
  *
  * What Home Assistant does (src/state/themes-mixin.ts + src/common/dom/apply_themes_on_element.ts):

@@ -10,7 +10,7 @@ import type { ClipSource } from './store';
 // The state a pending clip is given up in: no Events Recorder clip and no NVR cut either, five minutes after the visit started.
 export const CLIP_GIVE_UP_MS = 5 * 60_000;
 // The Events Recorder keeps recording up to 60 s of an event plus 10 s after it (its own settings), and a longer-than-usual event
-// finishes its clip well after Kestrel's 45 s estimate. The NVR is only asked after that time, so a clip the Events Recorder is
+// finishes its clip well after Watcher's 45 s estimate. The NVR is only asked after that time, so a clip the Events Recorder is
 // still writing is never pre-empted.
 export const CLIP_NVR_AFTER_MS = 90_000;
 // A failed NVR cut is tried again after this long (until the give-up time, which always gets one last try).
@@ -46,7 +46,7 @@ export interface ClipSources {
     videoDurationMs(file: string): Promise<number>;
     // Whether the NVR records this camera, so a clip can be cut from it.
     nvrRecords(cameraId: string): boolean;
-    // Cuts the visit's clip out of the NVR's recording, into Kestrel's clip store. 'unavailable' means the NVR has no footage there.
+    // Cuts the visit's clip out of the NVR's recording, into Watcher's clip store. 'unavailable' means the NVR has no footage there.
     cutNvr(visit: ClipVisit): Promise<NvrCut>;
 }
 

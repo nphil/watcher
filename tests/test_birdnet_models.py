@@ -29,8 +29,8 @@ from ha_stubs import (
 
 import aiohttp  # the stub ha_stubs installs
 
-birdnet_models = importlib.import_module("kestrel_pkg.birdnet_models")
-KestrelApiError = importlib.import_module("kestrel_pkg.client").KestrelApiError
+birdnet_models = importlib.import_module("watcher_pkg.birdnet_models")
+WatcherApiError = importlib.import_module("watcher_pkg.client").WatcherApiError
 API = f"{const_module.BIRDNET_GO_INTERNAL_URL}/api/v2"
 DOMAIN = const_module.DOMAIN
 JAY = "Cyanocitta cristata"
@@ -96,7 +96,7 @@ class FakeBirdNetGo(FakeSession):
 
 
 class FakePlugin:
-    """The Kestrel plugin's `visits/<id>/models` route."""
+    """The Watcher plugin's `visits/<id>/models` route."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, object]] = []
@@ -290,14 +290,14 @@ class WhenBirdNetGoHasNothingYet(ModelsTestCase):
 
 class WhenThePluginSaysNo(ModelsTestCase):
     async def test_a_visit_the_plugin_no_longer_has_is_skipped(self) -> None:
-        self.plugin.answer = KestrelApiError("Kestrel returned HTTP 404", status=404)
+        self.plugin.answer = WatcherApiError("Watcher returned HTTP 404", status=404)
         self.send(new(heard()))
         await self.settle()
         self.assertEqual(self.last()["outcome"], "skipped")
         self.assertIn("no longer has", self.last()["detail"])
 
     async def test_a_plugin_that_is_down_is_a_failure_that_is_tried_again_later(self) -> None:
-        self.plugin.answer = KestrelApiError("Could not reach the Kestrel plugin")
+        self.plugin.answer = WatcherApiError("Could not reach the Watcher plugin")
         self.send(new(heard()))
         await self.settle()
         self.assertEqual(self.last()["outcome"], "failed")

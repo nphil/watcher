@@ -49,8 +49,8 @@ function ageText(takenAt: number): string {
  * conditional request when the server sent an ETag, and the previous picture stays up until the next one is fully
  * decoded. A picture older than a minute (`Last-Modified`) carries an "Updated 3 min ago" chip, so an old frame is
  * never passed off as live. A failure keeps the last picture and retries with growing gaps (up to a minute); a link
- * that is refused (401/403) fires `kestrel-picture-expired`, so the owner can fetch fresh links. */
-export class KestrelLivePicture extends LitElement {
+ * that is refused (401/403) fires `watcher-picture-expired`, so the owner can fetch fresh links. */
+export class WatcherLivePicture extends LitElement {
   static properties = {
     src: { type: String },
     alt: { type: String },
@@ -209,7 +209,7 @@ export class KestrelLivePicture extends LitElement {
       if (request.signal.aborted) return;
       this._failures += 1;
       if (!this._url) this._phase = "failed";
-      if (refused) this.dispatchEvent(new CustomEvent("kestrel-picture-expired", { bubbles: true, composed: true }));
+      if (refused) this.dispatchEvent(new CustomEvent("watcher-picture-expired", { bubbles: true, composed: true }));
     } finally {
       if (this._request === request) this._request = undefined;
     }
@@ -259,6 +259,6 @@ export class KestrelLivePicture extends LitElement {
   }
 }
 
-customElements.define("kestrel-live-picture", KestrelLivePicture);
+customElements.define("watcher-live-picture", WatcherLivePicture);
 
-declare global { interface HTMLElementTagNameMap { "kestrel-live-picture": KestrelLivePicture; } }
+declare global { interface HTMLElementTagNameMap { "watcher-live-picture": WatcherLivePicture; } }

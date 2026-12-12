@@ -1,4 +1,4 @@
-"""kestrel/review: the optional alert-review scope reaches the plugin as query parameters, media in the answer is signed, and a review
+"""watcher/review: the optional alert-review scope reaches the plugin as query parameters, media in the answer is signed, and a review
 asked for without a scope is exactly the old request. Runs the real websocket_api.py with Home Assistant faked (see ha_stubs.py):
 
     python3 -m unittest discover -s tests -v
@@ -42,7 +42,7 @@ class ReviewScopeTests(unittest.IsolatedAsyncioTestCase):
 
     async def review(self, **msg: object) -> FakeConnection:
         connection = FakeConnection()
-        await websocket_module.ws_review(self.hass, connection, {"id": 5, "type": "kestrel/review", **msg})
+        await websocket_module.ws_review(self.hass, connection, {"id": 5, "type": "watcher/review", **msg})
         return connection
 
     async def test_without_a_scope_the_request_is_the_old_one(self) -> None:
@@ -59,7 +59,7 @@ class ReviewScopeTests(unittest.IsolatedAsyncioTestCase):
         connection = await self.review(scope="camera_alerts")
         item = connection.results[0][1]["items"][0]  # type: ignore[index]
         for key in ("crop", "snapshot"):
-            self.assertTrue(item[key].startswith("/api/kestrel/media/"), item[key])
+            self.assertTrue(item[key].startswith("/api/watcher/media/"), item[key])
             self.assertIn("authSig=", item[key])
 
 

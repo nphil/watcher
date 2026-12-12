@@ -44,38 +44,38 @@ test("an answer with nothing to say is null", () => {
 
 test("200 gives the credit", async () => {
   serve(json(info()));
-  assert.deepEqual(await loadPhotoCredit("/api/kestrel/media/reference-info/ok?authSig=a"), info());
+  assert.deepEqual(await loadPhotoCredit("/api/watcher/media/reference-info/ok?authSig=a"), info());
 });
 
 test("204, an error status and an unreadable answer are null, and nothing is thrown", async () => {
   serve(() => new Response(null, { status: 204 }));
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/none?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/none?authSig=a"), null);
   serve(json(info(), 500));
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/broken?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/broken?authSig=a"), null);
   serve(() => new Response("<html>not json</html>", { status: 200 }));
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/garbage?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/garbage?authSig=a"), null);
   serve(json(["not", "an", "object"]));
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/array?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/array?authSig=a"), null);
   serve(json({}));
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/empty?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/empty?authSig=a"), null);
   globalThis.fetch = async () => { throw new TypeError("network down"); };
-  assert.equal(await loadPhotoCredit("/api/kestrel/media/reference-info/offline?authSig=a"), null);
+  assert.equal(await loadPhotoCredit("/api/watcher/media/reference-info/offline?authSig=a"), null);
 });
 
 test("a credit is asked for once per photo, whatever the signature", async () => {
   const asked = serve(json(info()));
-  const first = await loadPhotoCredit("/api/kestrel/media/reference-info/jay?authSig=first");
-  const again = await loadPhotoCredit("/api/kestrel/media/reference-info/jay?authSig=second");
+  const first = await loadPhotoCredit("/api/watcher/media/reference-info/jay?authSig=first");
+  const again = await loadPhotoCredit("/api/watcher/media/reference-info/jay?authSig=second");
   assert.deepEqual(again, first);
   assert.equal(asked.length, 1);
-  await loadPhotoCredit("/api/kestrel/media/reference-info/wren?authSig=first");
+  await loadPhotoCredit("/api/watcher/media/reference-info/wren?authSig=first");
   assert.equal(asked.length, 2, "another photo is another question");
 });
 
 test("a photo the server knew nothing about is asked about again, so a later credit shows up", async () => {
   let asked = 0;
   globalThis.fetch = async () => { asked += 1; return asked === 1 ? new Response(null, { status: 204 }) : json(info())(); };
-  const url = "/api/kestrel/media/reference-info/late?authSig=a";
+  const url = "/api/watcher/media/reference-info/late?authSig=a";
   assert.equal(await loadPhotoCredit(url), null);
   assert.deepEqual(await loadPhotoCredit(url), info());
   assert.equal(asked, 2);
@@ -87,7 +87,7 @@ test("a credit that takes longer than a few seconds is given up on, and the requ
   globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
     init.signal.addEventListener("abort", () => { cancelled = true; reject(new DOMException("aborted", "AbortError")); });
   });
-  const answer = loadPhotoCredit("/api/kestrel/media/reference-info/stuck?authSig=a");
+  const answer = loadPhotoCredit("/api/watcher/media/reference-info/stuck?authSig=a");
   t.mock.timers.tick(7_999);
   await Promise.resolve();
   assert.equal(cancelled, false, "still waiting");
@@ -99,17 +99,17 @@ test("a credit that takes longer than a few seconds is given up on, and the requ
 test("a credit that arrives in time leaves no timer behind", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   serve(json(info()));
-  assert.deepEqual(await loadPhotoCredit("/api/kestrel/media/reference-info/quick?authSig=a"), info());
+  assert.deepEqual(await loadPhotoCredit("/api/watcher/media/reference-info/quick?authSig=a"), info());
   let cancelled = false;
   globalThis.fetch = (url, init) => { init.signal.addEventListener("abort", () => { cancelled = true; }); return Promise.resolve(json(info())()); };
-  await loadPhotoCredit("/api/kestrel/media/reference-info/quick-two?authSig=a");
+  await loadPhotoCredit("/api/watcher/media/reference-info/quick-two?authSig=a");
   t.mock.timers.tick(60_000);
   assert.equal(cancelled, false, "nothing fired once the answer was in");
 });
 
 test("only the credits looked at lately are kept, so a tab left open does not grow without end", async () => {
   const asked = serve(json(info()));
-  const url = (n) => `/api/kestrel/media/reference-info/species-${n}?authSig=a`;
+  const url = (n) => `/api/watcher/media/reference-info/species-${n}?authSig=a`;
   await loadPhotoCredit(url(0));
   for (let n = 1; n <= 250; n += 1) await loadPhotoCredit(url(n));
   assert.equal(asked.length, 251);
@@ -121,7 +121,7 @@ test("only the credits looked at lately are kept, so a tab left open does not gr
 
 test("a credit that is looked at again is not let go while others come and go", async () => {
   const asked = serve(json(info()));
-  const url = (n) => `/api/kestrel/media/reference-info/loved-${n}?authSig=a`;
+  const url = (n) => `/api/watcher/media/reference-info/loved-${n}?authSig=a`;
   await loadPhotoCredit(url("favourite"));
   for (let n = 0; n < 400; n += 1) {
     await loadPhotoCredit(url(n));

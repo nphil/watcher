@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { KestrelStore, TRACK_MAX_FRAMES, TRACK_MAX_SPAN_MS } from '../src/store.ts';
+import { WatcherStore, TRACK_MAX_FRAMES, TRACK_MAX_SPAN_MS } from '../src/store.ts';
 import { DatabaseSync } from 'node:sqlite';
 
 function makeVisit(id, species, score, startedAt, cameraId = '88') {
@@ -51,8 +51,8 @@ function makeHeardVisit(id, species, startedAt, cameraId = '88') {
 }
 
 test('undo removes its learning embedding and restores best photos to the correct species', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-store-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-store-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     const file = id => join(directory, `${id}.jpg`);
     try {
         const foxOlder = makeVisit('fox-older', 'Fox', 0.8, 1_000);
@@ -90,9 +90,9 @@ test('undo removes its learning embedding and restores best photos to the correc
 });
 
 test('daily camera counters persist and use America/New_York midnight across daylight-saving changes', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-daily-stats-test-'));
-    const database = join(directory, 'kestrel.sqlite');
-    let store = new KestrelStore(database);
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-daily-stats-test-'));
+    const database = join(directory, 'watcher.sqlite');
+    let store = new WatcherStore(database);
     try {
         const beforeMidnight = Date.parse('2026-09-28T03:59:59Z');
         const afterMidnight = Date.parse('2026-09-28T04:00:00Z');
@@ -108,7 +108,7 @@ test('daily camera counters persist and use America/New_York midnight across day
         store.saveVisit(makeVisit('fall-next-day', 'Owl', 0.7, Date.parse('2026-11-02T05:30:00Z')));
 
         store.close();
-        store = new KestrelStore(database);
+        store = new WatcherStore(database);
         assert.deepEqual(store.cameraDailyStats('88', beforeMidnight), { checksToday: 2, emptyChecksToday: 1, visitsToday: 1 });
         assert.deepEqual(store.cameraDailyStats('88', afterMidnight), { checksToday: 1, emptyChecksToday: 0, visitsToday: 1 });
         assert.equal(store.cameraDailyStats('88', Date.parse('2026-03-09T03:59:00Z')).visitsToday, 1);
@@ -122,8 +122,8 @@ test('daily camera counters persist and use America/New_York midnight across day
 });
 
 test('old daily detector buckets are pruned while the current day remains', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-daily-prune-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-daily-prune-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const oldDay = Date.parse('2026-08-01T12:00:00Z');
         const currentDay = Date.parse('2026-09-15T12:00:00Z');
@@ -139,8 +139,8 @@ test('old daily detector buckets are pruned while the current day remains', asyn
 });
 
 test('cleanupDuplicateHeardVisits collapses near-duplicate jitter, protects corrected rows, leaves distinct visits alone, and recomputes first_ever', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-dedup-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-dedup-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const t0 = Date.parse('2026-09-28T06:00:00Z');
         // Species seen earlier than any heard visit below -- should end up holding first_ever.
@@ -190,8 +190,8 @@ test('cleanupDuplicateHeardVisits collapses near-duplicate jitter, protects corr
 });
 
 test('regroupHeardVisits reclassifies known non-bird species, drops insects unless corrected, and leaves unknown species alone', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-regroup-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-regroup-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const t0 = Date.parse('2026-09-28T06:00:00Z');
         const knownNonBird = { coyote: 'mammal', 'spring peeper': 'other', cricket: 'drop' };
@@ -231,8 +231,8 @@ test('regroupHeardVisits reclassifies known non-bird species, drops insects unle
 });
 
 test('usualSpeciesAtCamera suggests only birds a person confirmed (or corrected a visit to) at this camera, most often first', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-usual-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-usual-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const now = Date.parse('2026-09-28T12:00:00Z');
         const windowMs = 90 * 24 * 60 * 60 * 1000;
@@ -269,8 +269,8 @@ function ratedHeardVisit(id, species, startedAt, tier, status = 'auto') {
 }
 
 test('a heard call that is only Possible or Check does not count toward the species list or "first ever" until a person confirms or corrects it', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-counts-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-counts-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const now = Date.now();
         store.saveVisit(ratedHeardVisit('likely', 'Blue Jay', now - 3_000, 'likely'));
@@ -311,8 +311,8 @@ test('a heard call that is only Possible or Check does not count toward the spec
 });
 
 test('a fresh start (purge) only remembers species whose heard visits counted', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-purge-tier-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-purge-tier-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         store.saveVisit(ratedHeardVisit('likely', 'Blue Jay', 1_000, 'likely'));
         store.saveVisit(ratedHeardVisit('possible', 'Tufted Titmouse', 2_000, 'possible'));
@@ -329,8 +329,8 @@ test('a fresh start (purge) only remembers species whose heard visits counted', 
 });
 
 test('a database from before the confidence layer opens, gains the tier column and heard_calls, and its visits keep counting', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-migrate-test-'));
-    const path = join(directory, 'kestrel.sqlite');
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-migrate-test-'));
+    const path = join(directory, 'watcher.sqlite');
     try {
         const old = new DatabaseSync(path);
         // visits exactly as it was before birdnet_detection_id, birdnet_clip and tier existed.
@@ -346,7 +346,7 @@ test('a database from before the confidence layer opens, gains the tier column a
         old.close();
 
         for (let opening = 0; opening < 2; opening++) {
-            const store = new KestrelStore(path);
+            const store = new WatcherStore(path);
             try {
                 const columns = store.db.prepare('PRAGMA table_info(visits)').all().map(column => column.name);
                 assert.ok(columns.includes('tier'), `the tier column exists (opening ${opening + 1})`);
@@ -370,8 +370,8 @@ test('a database from before the confidence layer opens, gains the tier column a
 });
 
 test('heard calls: a repeat delivery is kept once, repeats are counted per microphone and species, the main model is the best one heard lately, and old calls are pruned', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-calls-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-calls-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const day = 24 * 60 * 60 * 1000;
         const now = Date.parse('2026-10-03T13:00:00Z');
@@ -412,15 +412,15 @@ test('heard calls: a repeat delivery is kept once, repeats are counted per micro
 });
 
 test('heard calls keep BirdNET-Go\'s unlikely tag; a database from before the tag gains the column once, with every old call untagged', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-unlikely-test-'));
-    const path = join(directory, 'kestrel.sqlite');
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-unlikely-test-'));
+    const path = join(directory, 'watcher.sqlite');
     const now = Date.parse('2026-11-23T04:00:00Z');
     const call = (species, at, extra = {}) => ({
         cameraId: '88', at, receivedAt: at + 15_000, species, scientific: null, grp: 'bird', score: 0.8, occurrence: 0.4,
         model: 'birdnet_v3', modelRank: 3, modelLabel: 'BirdNET v3.0', detectionId: 1, clip: null, unlikely: false, ...extra,
     });
     try {
-        const first = new KestrelStore(path);
+        const first = new WatcherStore(path);
         const tagged = first.recordHeardCall(call('Blue Jay', now, { unlikely: true }));
         const plain = first.recordHeardCall(call('Blue Jay', now - 1_000));
         const notSaid = first.recordHeardCall({ ...call('American Crow', now - 2_000), unlikely: undefined });
@@ -432,7 +432,7 @@ test('heard calls keep BirdNET-Go\'s unlikely tag; a database from before the ta
         assert.equal(old.prepare('PRAGMA table_info(heard_calls)').all().some(column => column.name === 'unlikely'), false);
         old.close();
         for (let opening = 0; opening < 2; opening++) {
-            const store = new KestrelStore(path);
+            const store = new WatcherStore(path);
             try {
                 const columns = store.db.prepare('PRAGMA table_info(heard_calls)').all().map(column => column.name);
                 assert.equal(columns.filter(name => name === 'unlikely').length, 1, `the column exists once (opening ${opening + 1})`);
@@ -456,24 +456,24 @@ const rows = (store, id) => Number(store.db.prepare('SELECT COUNT(*) AS n FROM v
 const times = (store, id) => store.getTrack(id).frames.map(frame => frame.t);
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-track-store-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-track-store-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store, directory); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }
 
 test('a visit\'s detection events survive a restart, come back oldest first with every box as it was, and a visit read from the store never carries them', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-track-store-'));
-    const path = join(directory, 'kestrel.sqlite');
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-track-store-'));
+    const path = join(directory, 'watcher.sqlite');
     try {
-        let store = new KestrelStore(path);
+        let store = new WatcherStore(path);
         store.saveVisit(makeVisit('v1', 'Raccoon', 0.8, 5_000));
         const named = box({ id: 'w2', label: 'Common Raccoon', labelScore: 0.93, x: 0.5 });
         store.appendTrackFrames('v1', [event(5_000), { t: 5_250, boxes: [box(), named] }, event(5_500)]);
         store.appendTrackFrames('v1', [event(5_250, { x: 0.9 })]);               // a time that is already kept: the first one wins
         store.close();
 
-        store = new KestrelStore(path);
+        store = new WatcherStore(path);
         assert.deepEqual(store.getTrack('v1'), { clipStartAt: null, clipOffsetMs: null, frames: [event(5_000), { t: 5_250, boxes: [box(), named] }, event(5_500)] });
         const visit = store.getVisit('v1');
         assert.equal('detections' in visit, false);
@@ -552,7 +552,7 @@ test('deleting a visit by any path removes its detection events and nobody else\
             store.saveVisit(makeVisit(id, 'Raccoon', 0.8, startedAt));
             store.appendTrackFrames(id, [event(startedAt), event(startedAt + 300)]);
             // A clip that is there: the retention is the only thing that can remove the track of the oldest visit.
-            store.setClip(id, 'ready', `/NVR/kestrel/clips/88/${id}.mp4`, { source: 'events', startAt: startedAt - 100 });
+            store.setClip(id, 'ready', `/NVR/watcher/clips/88/${id}.mp4`, { source: 'events', startAt: startedAt - 100 });
         }
         store.deleteVisitRow('a');
         assert.deepEqual([rows(store, 'a'), rows(store, 'b'), rows(store, 'expired')], [0, 2, 2]);
@@ -576,8 +576,8 @@ test('a ready clip knows when it starts, no other state does; a deleted clip tak
         store.setClip('v', 'ready', '/NVR/clips/88/videoclips/1.mp4', { source: 'events', startAt: 4_400 });
         assert.equal(start(), 4_400);
         assert.deepEqual(store.getTrack('v').clipStartAt, 4_400);
-        // Copying the clip into Kestrel's store later, or saving the visit for another reason, does not disturb it.
-        store.markClipKept('v', '/NVR/kestrel/clips/88/v.mp4', 99);
+        // Copying the clip into Watcher's store later, or saving the visit for another reason, does not disturb it.
+        store.markClipKept('v', '/NVR/watcher/clips/88/v.mp4', 99);
         assert.equal(start(), 4_400);
         store.saveVisit({ ...store.getVisit('v'), species: 'Coyote', status: 'corrected' });
         assert.equal(start(), 4_400);
@@ -586,7 +586,7 @@ test('a ready clip knows when it starts, no other state does; a deleted clip tak
         store.setClip('v', 'pending', null);
         assert.equal(start(), null, 'a clip that is not ready has no start');
         assert.equal(rows(store, 'v'), 3, 'and the track stays: the clip may still come');
-        store.setClip('v', 'ready', '/NVR/kestrel/clips/88/v.mp4', { source: 'nvr', startAt: 4_500 });
+        store.setClip('v', 'ready', '/NVR/watcher/clips/88/v.mp4', { source: 'nvr', startAt: 4_500 });
         assert.equal(start(), 4_500, 'a new clip says its own start');
         store.setClip('v', 'none', null);
         assert.equal(start(), null);
@@ -615,7 +615,7 @@ test('the nightly prune drops the detection events of visits that never got a cl
         const seed = (id, startedAt, state) => {
             store.saveVisit(makeVisit(id, 'Raccoon', 0.8, startedAt));
             store.appendTrackFrames(id, [event(startedAt), event(startedAt + 300)]);
-            if (state === 'ready') store.setClip(id, 'ready', `/NVR/kestrel/clips/88/${id}.mp4`, { source: 'events', startAt: startedAt - 100, kept: true, bytes: 10 });
+            if (state === 'ready') store.setClip(id, 'ready', `/NVR/watcher/clips/88/${id}.mp4`, { source: 'events', startAt: startedAt - 100, kept: true, bytes: 10 });
             else store.setClip(id, state, null);
         };
         seed('none-old', now - 31 * day, 'none');
@@ -653,7 +653,7 @@ test('the split-visit repair moves the dropped visit\'s detection events to the 
         // A kept visit that has a clip of its own keeps its own start, and still takes the events.
         store.saveVisit(makeVisit('keep2', 'Common Raccoon', 0.84, 20_000));
         store.saveVisit(makeVisit('drop2', 'Southern Flying Squirrel', 0.82, 20_750));
-        store.setClip('keep2', 'ready', '/NVR/kestrel/clips/88/keep2.mp4', { source: 'nvr', startAt: 15_000 });
+        store.setClip('keep2', 'ready', '/NVR/watcher/clips/88/keep2.mp4', { source: 'nvr', startAt: 15_000 });
         store.setClip('drop2', 'ready', '/NVR/clips/88/videoclips/2.mp4', { source: 'events', startAt: 20_555 });
         store.appendTrackFrames('drop2', [event(20_750)]);
         assert.equal(await store.repairSplitSeenVisit('keep2', 'drop2'), 'merged');
@@ -681,8 +681,8 @@ test('a row of detection events that cannot be read is skipped and the others ar
 });
 
 test('a database from before detection boxes opens, gains clip_start_at and visit_boxes, keeps every visit as it was, and can then record boxes', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-track-migrate-'));
-    const path = join(directory, 'kestrel.sqlite');
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-track-migrate-'));
+    const path = join(directory, 'watcher.sqlite');
     try {
         const old = new DatabaseSync(path);
         // visits exactly as it was the day before clip_start_at: every other clip column is already there.
@@ -698,12 +698,12 @@ test('a database from before detection boxes opens, gains clip_start_at and visi
         const heard = makeHeardVisit('old-heard', 'Blue Jay', 6_000);
         const insert = old.prepare(`INSERT INTO visits(id,camera_id,camera_name,kind,started_at,species,grp,status,score,clip_file,clip_state,clip_expected_ready_at,first_ever,data,updated_at,clip_source,clip_kept,clip_bytes)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-        insert.run('old-seen', '88', 'Backyard Camera', 'seen', 5_000, 'Raccoon', 'mammal', 'auto', 0.8, '/NVR/kestrel/clips/88/old-seen.mp4', 'ready', 50_000, 1, JSON.stringify(seen), 1, 'nvr', 1, 4_321);
+        insert.run('old-seen', '88', 'Backyard Camera', 'seen', 5_000, 'Raccoon', 'mammal', 'auto', 0.8, '/NVR/watcher/clips/88/old-seen.mp4', 'ready', 50_000, 1, JSON.stringify(seen), 1, 'nvr', 1, 4_321);
         insert.run('old-heard', '88', 'Backyard Camera', 'heard', 6_000, 'Blue Jay', 'bird', 'auto', 0.8, null, 'none', null, 0, JSON.stringify(heard), 1, null, 0, null);
         old.close();
 
         for (let opening = 0; opening < 2; opening++) {
-            const store = new KestrelStore(path);
+            const store = new WatcherStore(path);
             try {
                 const columns = store.db.prepare('PRAGMA table_info(visits)').all().map(column => column.name);
                 assert.ok(columns.includes('clip_start_at'), `the column exists (opening ${opening + 1})`);
@@ -724,7 +724,7 @@ test('a database from before detection boxes opens, gains clip_start_at and visi
                     assert.deepEqual(store.getTrack('old-seen'), { clipStartAt: null, clipOffsetMs: null, frames: [] });
                     // And the new things work on it.
                     store.appendTrackFrames('old-seen', [event(5_000), event(5_300)]);
-                    store.setClip('old-seen', 'ready', '/NVR/kestrel/clips/88/old-seen.mp4', { source: 'nvr', startAt: 4_900, kept: true, bytes: 4_321 });
+                    store.setClip('old-seen', 'ready', '/NVR/watcher/clips/88/old-seen.mp4', { source: 'nvr', startAt: 4_900, kept: true, bytes: 4_321 });
                 } else {
                     assert.deepEqual(store.getTrack('old-seen'), { clipStartAt: 4_900, clipOffsetMs: null, frames: [event(5_000), event(5_300)] }, 'what was recorded after the upgrade is still there after the next start');
                 }
@@ -740,14 +740,14 @@ test('a database from before detection boxes opens, gains clip_start_at and visi
 // --- Lining the boxes up with the video (align.ts): what is kept with a clip, and which clips are still to be looked at -----------------------------
 
 test('a database from before the boxes were lined up opens, gains clip_offset_ms and clip_aligned_at, keeps its visits and boxes, and then records an alignment', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-align-migrate-'));
-    const path = join(directory, 'kestrel.sqlite');
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-align-migrate-'));
+    const path = join(directory, 'watcher.sqlite');
     try {
         // The first store ever made, then the two new columns taken away again: what the database was the day before this existed.
-        const first = new KestrelStore(path);
+        const first = new WatcherStore(path);
         first.saveVisit(makeVisit('old-seen', 'Raccoon', 0.8, 5_000));
         first.appendTrackFrames('old-seen', [event(5_000), event(5_300)]);
-        first.setClip('old-seen', 'ready', '/NVR/kestrel/clips/88/old-seen.mp4', { source: 'nvr', startAt: 4_900, kept: true, bytes: 4_321 });
+        first.setClip('old-seen', 'ready', '/NVR/watcher/clips/88/old-seen.mp4', { source: 'nvr', startAt: 4_900, kept: true, bytes: 4_321 });
         first.close();
         const old = new DatabaseSync(path);
         old.exec('ALTER TABLE visits DROP COLUMN clip_offset_ms; ALTER TABLE visits DROP COLUMN clip_aligned_at');
@@ -755,7 +755,7 @@ test('a database from before the boxes were lined up opens, gains clip_offset_ms
         old.close();
 
         for (let opening = 0; opening < 2; opening++) {
-            const store = new KestrelStore(path);
+            const store = new WatcherStore(path);
             try {
                 const columns = store.db.prepare('PRAGMA table_info(visits)').all().map(column => column.name);
                 for (const name of ['clip_offset_ms', 'clip_aligned_at']) assert.equal(columns.filter(column => column === name).length, 1, `${name} exists once (opening ${opening + 1})`);
@@ -785,10 +785,10 @@ test('an alignment is kept with its ready clip and cleared whenever the clip is 
         assert.equal(store.getTrack('v').clipOffsetMs, 330);
         // Other writes leave it alone: a correction saves the visit again, keeping the copy moves the file.
         store.saveVisit({ ...store.getVisit('v'), species: 'Coyote', status: 'corrected' });
-        store.markClipKept('v', '/NVR/kestrel/clips/88/v.mp4', 99);
+        store.markClipKept('v', '/NVR/watcher/clips/88/v.mp4', 99);
         assert.deepEqual(aligned(), [330, 2_000]);
         // A clip set again is a new clip: in every state.
-        for (const [state, file, details] of [['ready', '/NVR/kestrel/clips/88/v.mp4', { source: 'nvr', startAt: 4_500 }], ['pending', null, {}], ['none', null, {}], ['deleted', null, {}]]) {
+        for (const [state, file, details] of [['ready', '/NVR/watcher/clips/88/v.mp4', { source: 'nvr', startAt: 4_500 }], ['pending', null, {}], ['none', null, {}], ['deleted', null, {}]]) {
             store.setClip('v', 'ready', '/NVR/clips/88/videoclips/1.mp4', { source: 'events', startAt: 4_400 });
             store.setClipAlignment('v', 330, 2_000);
             assert.deepEqual(aligned(), [330, 2_000]);
@@ -810,7 +810,7 @@ test('the clips still to be looked at: seen visits with a ready clip that starts
         const events = count => Array.from({ length: count }, (_, k) => event(now + k * 300));
         const present = join(directory, 'events-clip.mp4');
         await writeFile(present, 'a clip');
-        const seed = (id, startedAt, { count = 6, clip = 'ready', startAt = startedAt - 100, kept = true, file = `/NVR/kestrel/clips/88/${id}.mp4`, kind = 'seen' } = {}) => {
+        const seed = (id, startedAt, { count = 6, clip = 'ready', startAt = startedAt - 100, kept = true, file = `/NVR/watcher/clips/88/${id}.mp4`, kind = 'seen' } = {}) => {
             store.saveVisit(kind === 'seen' ? makeVisit(id, 'Raccoon', 0.8, startedAt) : makeHeardVisit(id, 'Blue Jay', startedAt));
             if (kind === 'seen') store.appendTrackFrames(id, events(count));
             if (clip === 'ready') store.setClip(id, 'ready', file, { source: 'events', startAt: startAt ?? undefined, kept, bytes: kept ? 10 : null });
@@ -841,14 +841,14 @@ test('the clips still to be looked at: seen visits with a ready clip that starts
         // Looking at one takes it off the list; replacing its clip puts it back.
         store.setClipAlignment('newest', 120, now);
         assert.deepEqual(store.listUnaligned(since, 1).map(row => row.id), ['other-plugins-file']);
-        store.setClip('newest', 'ready', '/NVR/kestrel/clips/88/newest.mp4', { source: 'nvr', startAt: now - 1 * day - 5_000, kept: true, bytes: 10 });
+        store.setClip('newest', 'ready', '/NVR/watcher/clips/88/newest.mp4', { source: 'nvr', startAt: now - 1 * day - 5_000, kept: true, bytes: 10 });
         assert.deepEqual(store.listUnaligned(since, 1).map(row => row.id), ['newest']);
     });
 });
 
 test('a species sheet asks for one species: its entry is exactly the list\'s entry for it (found by the species index), and a species with no counted visit has none', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-entry-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-entry-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const now = Date.now();
         const day = 24 * 60 * 60 * 1000;

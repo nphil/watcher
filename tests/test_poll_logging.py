@@ -12,9 +12,9 @@ import logging
 import unittest
 from unittest import mock
 
-from ha_stubs import DISK, KestrelApiError, event, new_coordinator, run_poll_loop, seen
+from ha_stubs import DISK, WatcherApiError, event, new_coordinator, run_poll_loop, seen
 
-LOGGER = "kestrel_pkg.coordinator"
+LOGGER = "watcher_pkg.coordinator"
 GOOD = {"seq": 1, "events": []}
 PRIME = {"seq": 0, "events": []}  # a first run asks the plugin where it stands before it starts the long poll
 
@@ -43,25 +43,25 @@ class PollLoggingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_outage_warns_once_then_stays_quiet_and_says_when_it_is_over(self) -> None:
         records = await self._run([
-            KestrelApiError("Could not reach the Kestrel plugin"),
-            KestrelApiError("Could not reach the Kestrel plugin"),
+            WatcherApiError("Could not reach the Watcher plugin"),
+            WatcherApiError("Could not reach the Watcher plugin"),
             asyncio.TimeoutError(),
-            KestrelApiError("Could not reach the Kestrel plugin"),
+            WatcherApiError("Could not reach the Watcher plugin"),
             GOOD,
         ])
         warnings = self._at(records, logging.WARNING)
         self.assertEqual(len(warnings), 1, warnings)
-        self.assertIn("Could not reach the Kestrel plugin", warnings[0])
+        self.assertIn("Could not reach the Watcher plugin", warnings[0])
         self.assertEqual(len(self._at(records, logging.DEBUG)), 3)
-        self.assertEqual(self._at(records, logging.INFO), ["Kestrel event connection restored"])
+        self.assertEqual(self._at(records, logging.INFO), ["Watcher event connection restored"])
         self.assertEqual([record.levelno for record in records][0], logging.WARNING)
         self.assertEqual([record.levelno for record in records][-1], logging.INFO)
         self.assertEqual(self._at(records, logging.ERROR), [])
 
     async def test_a_second_outage_warns_again(self) -> None:
         records = await self._run([
-            KestrelApiError("down"), GOOD,
-            KestrelApiError("down"), KestrelApiError("down"), GOOD,
+            WatcherApiError("down"), GOOD,
+            WatcherApiError("down"), WatcherApiError("down"), GOOD,
         ])
         self.assertEqual(len(self._at(records, logging.WARNING)), 2)
         self.assertEqual(len(self._at(records, logging.INFO)), 2)
@@ -77,7 +77,7 @@ class PollLoggingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(errors), 1)
         self.assertIsNotNone(errors[0].exc_info)
         self.assertEqual(len(self._at(records, logging.DEBUG)), 2)
-        self.assertEqual(self._at(records, logging.INFO), ["Kestrel event connection restored"])
+        self.assertEqual(self._at(records, logging.INFO), ["Watcher event connection restored"])
 
 
 if __name__ == "__main__":

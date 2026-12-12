@@ -7,7 +7,7 @@ import {
     AlertChecker, DEBOUNCE_MS, EMBEDDING_VERSION, MAX_EXAMPLES, TRIAL_MAX_AGE_MS, VECTOR_DIM,
     buildCandidate, chooseExamples, dateKey, encodeVector, fitRidge, judgeTrial, parseVector, scoreVector, tallyTrial,
 } from '../src/alert-checker.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -174,9 +174,9 @@ function addLabelled(store, { id, at, real, vector, revision = 0, camera = CAMER
 }
 
 async function withChecker(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-checker-test-'));
-    const path = join(directory, 'kestrel.sqlite');
-    const store = new KestrelStore(path);
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-checker-test-'));
+    const path = join(directory, 'watcher.sqlite');
+    const store = new WatcherStore(path);
     const ctx = { store, path, modes: {}, published: [], embedCalls: [], warnings: [], embedder: async () => undefined, now: NOON };
     ctx.build = target => new AlertChecker({
         store: target, mode: id => ctx.modes[id] ?? 'auto', cameraName: id => `Camera ${id}`, warn: message => ctx.warnings.push(message),

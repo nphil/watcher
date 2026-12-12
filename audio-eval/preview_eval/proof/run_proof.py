@@ -24,7 +24,7 @@ ap.add_argument("--idle-wait", type=int, default=200)
 ap.add_argument("--out", default="")
 ap.add_argument("--delete-after", action="store_true", help="DELETE every test preview from the service when done (for the deployed container)")
 args = ap.parse_args()
-OUT = args.out or f"/data/home/Kestrel/audio-eval/preview_eval/proof/result-{args.label}"
+OUT = args.out or f"/data/home/Watcher/audio-eval/preview_eval/proof/result-{args.label}"
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -52,9 +52,9 @@ def http(method, path, body=None, headers=None, timeout=60):
         return e.code, e.read()
 
 
-picked = json.load(open("/data/home/Kestrel/audio-eval/data/preview-eval/picked.json"))
-segs = json.load(open("/data/home/Kestrel/audio-eval/data/preview-eval/results/segments.json"))
-epicks = json.load(open("/data/home/Kestrel/audio-eval/data/preview-eval/results/seg_picks.json"))
+picked = json.load(open("/data/home/Watcher/audio-eval/data/preview-eval/picked.json"))
+segs = json.load(open("/data/home/Watcher/audio-eval/data/preview-eval/results/segments.json"))
+epicks = json.load(open("/data/home/Watcher/audio-eval/data/preview-eval/results/seg_picks.json"))
 if args.names:
     want = set(args.names.split(","))
     picked = [c for c in picked if c["name"] in want]
@@ -133,7 +133,7 @@ t_run0 = time.time()
 for i, c in enumerate(picked):
     name = c["name"]
     det = 9000 + i
-    clip = open(f"/data/home/Kestrel/audio-eval/data/preview-eval/clips/{name}.opus", "rb").read()
+    clip = open(f"/data/home/Watcher/audio-eval/data/preview-eval/clips/{name}.opus", "rb").read()
     q = f"detection_id={det}&species={c['species'].replace(' ', '%20')}&scientific={SCI[c['species']].replace(' ', '%20')}&camera={c['camera'].replace(' ', '%20')}"
     t0 = time.time()
     code, body = http("POST", f"/v1/jobs?{q}", body=clip, headers={"Content-Type": "audio/ogg"})

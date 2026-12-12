@@ -13,7 +13,7 @@ from evallib.metrics import nvr_class
 name = sys.argv[1]
 mode = sys.argv[2] if len(sys.argv) > 2 else 'squash'
 threads = int(sys.argv[3]) if len(sys.argv) > 3 else 4
-base = '/data/home/Kestrel/classifier/data/testset'
+base = '/data/home/Watcher/classifier/data/testset'
 man = json.load(open(f'{base}/manifest.json'))
 det = Detector(os.path.join(ROOT, 'models', name), threads=threads)
 res = {}

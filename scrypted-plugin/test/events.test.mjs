@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ChangeGate } from '../src/changes.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 // --- the camera list is announced when it changes, not on a timer -------------------------------
 
@@ -65,8 +65,8 @@ function visit(id, kind, species, startedAt, cameraId = '88') {
 }
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-events-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-events-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store, directory); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }

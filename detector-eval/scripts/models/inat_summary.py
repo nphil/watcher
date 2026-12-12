@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "data/cache/inat"
-MAN = json.loads(Path("/data/home/Kestrel/classifier/data/testset/manifest.json").read_text())
+MAN = json.loads(Path("/data/home/Watcher/classifier/data/testset/manifest.json").read_text())
 GROUP = {m["file"]: m["group"] for m in MAN}
 THR = (0.7, 0.5, 0.3, 0.2)
 

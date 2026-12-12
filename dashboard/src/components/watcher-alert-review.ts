@@ -1,0 +1,371 @@
+import { BASE_CSS, type ToastOptions } from "lucent-ha";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { api, asVisit, isStalePicture, visitCrop, visitPage, visitSnapshot } from "../api.ts";
+import { answerForKey, answerForSwipe, canSayRight, heldReason, isConfirmable, reviewPiles, whySummary, type ReviewAnswer } from "../alert-review.ts";
+import { ago } from "../format.ts";
+import type { HomeAssistant, Visit } from "../types.ts";
+
+const UNIDENTIFIED = "Unidentified animal";
+/** Fetch the next batch while this few cards are left, so the screen never waits at the bottom of the queue. */
+const REFILL_AT = 3;
+
+const SAVED: Record<Exclude<ReviewAnswer, "skip" | "change">, string> = { right: "Confirmed", animal: "Marked as an animal", not_animal: "Marked as not an animal", unknown: "Marked as can't tell" };
+
+/** "Review camera alerts": the newest camera visits nobody has judged yet, one at a time with a large picture. A card moves on only after the
+ * server has saved the answer; every answer can be undone for 10 seconds. Answers: Species is right, Change species (the host's picker, which
+ * calls `pick`), Animal with the species unknown, Not an animal, Can't tell, Skip (writes nothing). Fires `toast` (ToastOptions), `open-visit`
+ * ({ id, visit }), `warm-visit`, `change-species` ({ visit }), `saved` and `close`. */
+export class WatcherAlertReview extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    cameraId: { attribute: false },
+    /** A sheet (the species picker) is open over this screen: keys belong to it. */
+    paused: { type: Boolean },
+    _queue: { state: true },
+    _skipped: { state: true },
+    _phase: { state: true },
+    _busy: { state: true },
+    _broken: { state: true },
+    _drag: { state: true },
+    _excluded: { state: true },
+  };
+
+  declare hass: HomeAssistant | undefined;
+  declare cameraId: string | null;
+  declare paused: boolean;
+  declare _queue: Visit[];
+  declare _skipped: Set<string>;
+  declare _phase: "loading" | "ready" | "failed";
+  declare _busy: boolean;
+  declare _broken: string | null;
+  declare _drag: { x: number; y: number } | null;
+  /** Visits taken out of a group by a tap on their picture; they are answered one by one instead. */
+  declare _excluded: Set<string>;
+  private _start: { x: number; y: number; id: number } | null = null;
+  private _loadedFor: string | null | undefined = undefined;
+  private _refilling = false;
+
+  constructor() {
+    super();
+    this.cameraId = null;
+    this.paused = false;
+    this._queue = [];
+    this._skipped = new Set();
+    this._phase = "loading";
+    this._busy = false;
+    this._broken = null;
+    this._drag = null;
+    this._excluded = new Set();
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("keydown", this._onKey);
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("keydown", this._onKey);
+    super.disconnectedCallback();
+  }
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if ((changed.has("hass") || changed.has("cameraId")) && this.hass && this._loadedFor !== this.cameraId) {
+      this._loadedFor = this.cameraId;
+      void this._load();
+    }
+  }
+
+  private get _current(): Visit | undefined {
+    return reviewPiles(this._queue, this._skipped, this._excluded).single[0];
+  }
+
+  private async _fetch(): Promise<Visit[]> {
+    return visitPage(await api.review(this.hass as HomeAssistant, { cameraId: this.cameraId })).items;
+  }
+
+  private async _load(): Promise<void> {
+    this._phase = "loading";
+    try { this._queue = await this._fetch(); this._phase = "ready"; }
+    catch { this._phase = "failed"; }
+  }
+
+  /** The bounded queue is topped up as cards are finished; a failure here keeps what is on screen. */
+  private async _refill(): Promise<void> {
+    if (this._refilling || !this.hass) return;
+    this._refilling = true;
+    try {
+      const fresh = await this._fetch();
+      const have = new Set(this._queue.map((visit) => visit.id));
+      this._queue = [...this._queue, ...fresh.filter((visit) => !have.has(visit.id))];
+    } catch { /* keep the queue */ }
+    finally { this._refilling = false; }
+  }
+
+  private _say(toast: ToastOptions): void {
+    this.dispatchEvent(new CustomEvent<ToastOptions>("toast", { detail: toast, bubbles: true, composed: true }));
+  }
+
+  private _emit(name: string, detail?: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+  }
+
+  /** The species picker's answer for the visit it was opened for (`not_animal` and `unknown` are its two footer buttons). */
+  pick(visitId: string, species: string): void {
+    if (this._current?.id !== visitId) return;
+    if (species === "not_animal" || species === "unknown") void this._answer(species);
+    else void this._answer("change", species);
+  }
+
+  private async _answer(answer: ReviewAnswer, species?: string): Promise<void> {
+    const visit = this._current;
+    if (!visit || !this.hass || this._busy) return;
+    if (answer === "skip") { this._skipped = new Set([...this._skipped, visit.id]); return; }
+    if (answer === "change" && !species) { this._emit("change-species", { visit }); return; }
+    if (answer === "right" && !canSayRight(visit)) {
+      if (visit.species !== UNIDENTIFIED) return;
+      answer = "animal";
+    }
+    this._busy = true;
+    try {
+      if (answer === "right") await api.confirm(this.hass, visit.id, false, visit.cropRevision);
+      else await api.correct(this.hass, visit.id, answer === "animal" ? UNIDENTIFIED : answer === "change" ? (species as string) : answer, visit.cropRevision);
+    } catch (error) {
+      this._busy = false;
+      if (isStalePicture(error)) {
+        void this._showAgain(visit.id);
+        this._say({ message: "The picture changed while you were answering. It was refreshed, so look and answer again.", kind: "error", durationMs: 6000 });
+        return;
+      }
+      this._say({ message: "That answer wasn't saved. Try again.", kind: "error", durationMs: 5000 });
+      return;
+    }
+    this._queue = this._queue.filter((item) => item.id !== visit.id);
+    this._busy = false;
+    const message = answer === "change" ? `Changed to ${species}` : SAVED[answer];
+    this._say({ message, kind: "success", actionLabel: "Undo", onAction: () => void this._undo(visit), durationMs: 10_000 });
+    this._emit("saved");
+    if (this._queue.filter((item) => !this._skipped.has(item.id)).length <= REFILL_AT) void this._refill();
+  }
+
+  /** The card as the server has it now: the answer was refused because its picture was replaced after it was loaded. */
+  private async _showAgain(visitId: string): Promise<void> {
+    if (!this.hass) return;
+    try {
+      const fresh = asVisit(await api.visit(this.hass, visitId));
+      if (fresh) this._queue = this._queue.map((item) => item.id === visitId ? { ...fresh, seenAlert: item.seenAlert, reviewGroup: item.reviewGroup } : item);
+    } catch {
+      // The next refill shows the visit as it is by then.
+    }
+  }
+
+  private async _undo(visit: Visit): Promise<void> {
+    if (!this.hass) return;
+    try {
+      const restored = asVisit(await api.undo(this.hass, visit.id));
+      this._queue = [{ ...(restored ?? visit), seenAlert: visit.seenAlert, reviewGroup: visit.reviewGroup }, ...this._queue.filter((item) => item.id !== visit.id)];
+      this._skipped = new Set([...this._skipped].filter((id) => id !== visit.id));
+      this._say({ message: "Undone", durationMs: 3500 });
+      this._emit("saved");
+    } catch {
+      this._say({ message: "Undo is no longer available. The visit may have updated.", kind: "error", durationMs: 5000 });
+    }
+  }
+
+  private _toggleExcluded(visitId: string): void {
+    const next = new Set(this._excluded);
+    if (next.has(visitId)) next.delete(visitId); else next.add(visitId);
+    this._excluded = next;
+  }
+
+  /** Accepts a whole group: each visit is answered like a one-by-one answer, marked as answered in bulk. It stops at the first one that fails and says
+   * how many were saved; the rest stay in the group. Every answer can be undone together for 10 seconds. */
+  private async _acceptGroup(group: "notAnimal" | "real"): Promise<void> {
+    const hass = this.hass;
+    if (!hass || this._busy) return;
+    const members = reviewPiles(this._queue, this._skipped, this._excluded)[group];
+    if (!members.length) return;
+    this._busy = true;
+    const saved: Visit[] = [];
+    let stale = false;
+    try {
+      for (const visit of members) {
+        if (group === "real") await api.confirm(hass, visit.id, false, visit.cropRevision, true);
+        else await api.correct(hass, visit.id, "not_animal", visit.cropRevision, true);
+        saved.push(visit);
+      }
+    } catch (error) {
+      stale = isStalePicture(error);
+    }
+    this._busy = false;
+    if (saved.length) {
+      const done = new Set(saved.map((visit) => visit.id));
+      this._queue = this._queue.filter((item) => !done.has(item.id));
+      const what = group === "real" ? "Confirmed" : "Marked as not an animal";
+      this._say({ message: `${what}: ${saved.length} ${saved.length === 1 ? "visit" : "visits"}`, kind: "success", actionLabel: "Undo", onAction: () => void this._undoGroup(saved), durationMs: 10_000 });
+      this._emit("saved");
+    }
+    if (saved.length < members.length) {
+      this._say({ message: stale ? "A picture changed while you were answering. The rest are still here, so look again." : saved.length ? `Saved ${saved.length} of ${members.length}. The rest weren't saved. Try again.` : "That answer wasn't saved. Try again.", kind: "error", durationMs: 6000 });
+      void this._refill();
+    }
+  }
+
+  private async _undoGroup(visits: readonly Visit[]): Promise<void> {
+    if (!this.hass) return;
+    const back: Visit[] = [];
+    for (const visit of visits) {
+      try {
+        const restored = asVisit(await api.undo(this.hass, visit.id));
+        back.push({ ...(restored ?? visit), seenAlert: visit.seenAlert, reviewGroup: visit.reviewGroup });
+      } catch { /* its undo window ended; it stays answered */ }
+    }
+    if (back.length) {
+      const ids = new Set(back.map((visit) => visit.id));
+      this._queue = [...back, ...this._queue.filter((item) => !ids.has(item.id))];
+      this._emit("saved");
+    }
+    this._say(back.length === visits.length ? { message: "Undone", durationMs: 3500 } : { message: "Undo is no longer available for some of them.", kind: "error", durationMs: 5000 });
+  }
+
+  private _showSkipped(): void { this._skipped = new Set(); void this._refill(); }
+
+  // ---- keyboard and swipe: the same answers as the buttons ----------------------------------------------------------------------
+
+  private _onKey = (event: KeyboardEvent): void => {
+    if (this.paused || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !this.getClientRects().length) return;
+    const target = event.composedPath()[0] as HTMLElement | undefined;
+    if (target?.matches?.("input, textarea, select, [contenteditable]")) return;
+    const answer = answerForKey(event.key);
+    if (!answer) return;
+    event.preventDefault();
+    if (answer === "open") { const visit = this._current; if (visit) this._emit("open-visit", { id: visit.id, visit }); }
+    else void this._answer(answer);
+  };
+
+  private _onDown = (event: PointerEvent): void => {
+    if (this._busy || event.button > 0 || (event.target as HTMLElement).closest("a, button, watcher-lu-button")) return;
+    this._start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  };
+
+  private _onMove = (event: PointerEvent): void => {
+    if (!this._start || this._start.id !== event.pointerId) return;
+    this._drag = { x: event.clientX - this._start.x, y: event.clientY - this._start.y };
+  };
+
+  private _onUp = (event: PointerEvent): void => {
+    const start = this._start;
+    if (!start || start.id !== event.pointerId) return;
+    this._start = null;
+    this._drag = null;
+    const answer = answerForSwipe(event.clientX - start.x, event.clientY - start.y);
+    if (answer) void this._answer(answer);
+  };
+
+  private _onCancel = (): void => { this._start = null; this._drag = null; };
+
+  // ---- drawing ------------------------------------------------------------------------------------------------------------------
+
+  static styles = [BASE_CSS, css`
+    :host { display: block; min-width: 0; }
+    h3, p { margin: 0; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--lu-space-2) var(--lu-space-3); margin-bottom: var(--lu-space-3); }
+    .head h3 { font-size: var(--lu-type-body); font-weight: 620; }
+    .head .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lu-space-2); }
+    .card { display: grid; gap: var(--lu-space-4); max-width: 40rem; margin-inline: auto; padding: var(--lu-space-4); }
+    .picture { position: relative; overflow: hidden; border-radius: var(--lu-radius-card); touch-action: none; user-select: none; cursor: grab; transition: transform var(--lu-motion-press, 160ms) ease; }
+    .picture.dragging { cursor: grabbing; transition: none; }
+    .picture watcher-lu-image { --lu-image-radius: var(--lu-radius-card); }
+    .who { display: grid; gap: var(--lu-space-1); }
+    .who strong { font-size: var(--lu-type-title); font-weight: 620; line-height: 1.2; overflow-wrap: anywhere; }
+    .who span { color: var(--lu-ink-2); font-size: var(--lu-type-label); }
+    .answers { display: flex; flex-wrap: wrap; gap: var(--lu-space-2); }
+    .more { display: flex; flex-wrap: wrap; gap: var(--lu-space-2); }
+    .group { display: grid; gap: var(--lu-space-3); max-width: 40rem; margin: 0 auto var(--lu-space-4); padding: var(--lu-space-4); }
+    .group h4 { margin: 0; font-size: var(--lu-type-body); font-weight: 620; }
+    .group .why { color: var(--lu-ink-2); font-size: var(--lu-type-label); }
+    .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--lu-space-2); min-width: 0; }
+    .thumb { position: relative; display: block; width: 100%; min-width: 0; padding: 0; border: 2px solid transparent; border-radius: var(--lu-radius-control, 8px); overflow: hidden; background: none; cursor: pointer; font: inherit; color: inherit; }
+    .thumb img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+    .thumb.out { border-color: var(--lu-ink-3); }
+    .thumb.out img { opacity: .35; }
+    .thumb small { position: absolute; inset: auto 0 0 0; padding: 2px var(--lu-space-1); background: rgb(0 0 0 / .6); color: #fff; font-size: var(--lu-type-caption); text-align: left; }
+    .thumb:focus-visible { outline: 2px solid var(--lu-accent, currentColor); outline-offset: 2px; }
+    .keys { color: var(--lu-ink-3); font-size: var(--lu-type-caption); }
+    @media (hover: none) { .keys { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .picture { transition: none; } }
+  `];
+
+  private _renderGroup(group: "notAnimal" | "real", members: readonly Visit[]) {
+    if (!members.length) return nothing;
+    const notAnimal = group === "notAnimal";
+    const title = notAnimal ? "Probably not animals" : "Probably real animals";
+    const detail = notAnimal ? whySummary(members) : "followed for a while, moved, and named with confidence";
+    const action = notAnimal ? `Not an animal: all ${members.length}` : `Species is right: all ${members.length}`;
+    return html`<article class="sheet group" aria-label=${title} aria-busy=${this._busy ? "true" : "false"}>
+      <div><h4>${title} · ${members.length}</h4><p class="why">${detail}</p></div>
+      <div class="thumbs">${members.map((visit) => {
+        const src = visitCrop(visit) ?? visitSnapshot(visit) ?? "";
+        return html`<button type="button" class="thumb" aria-label=${`${visit.species || UNIDENTIFIED}, ${ago(visit.startedAt)}. Tap to answer it separately`} @click=${() => this._toggleExcluded(visit.id)}>${src ? html`<img src=${src} alt="" loading="lazy">` : nothing}<small>${ago(visit.startedAt)}</small></button>`;
+      })}</div>
+      <p class="keys">Tap a picture to take it out and answer it yourself.</p>
+      <div class="answers"><watcher-lu-button kind=${notAnimal ? "secondary" : "primary"} icon=${notAnimal ? "mdi:close" : "mdi:check"} label=${action} ?disabled=${this._busy} @click=${() => void this._acceptGroup(group)}></watcher-lu-button></div>
+    </article>`;
+  }
+
+  render() {
+    const close = html`<watcher-lu-button kind="quiet" label="Done" @click=${() => this._emit("close")}></watcher-lu-button>`;
+    if (this._phase === "loading") return html`<section class="sheet card" aria-busy="true"><watcher-lu-state kind="loading" variant="text" count="3" heading="Loading camera alerts"></watcher-lu-state></section>`;
+    if (this._phase === "failed") {
+      return html`<section class="sheet card"><watcher-lu-state kind="empty" icon="mdi:cloud-alert" heading="Camera alerts didn't load" message="Watcher couldn't reach the server."><div slot="action" class="more"><watcher-lu-button kind="secondary" label="Try again" @click=${() => void this._load()}></watcher-lu-button>${close}</div></watcher-lu-state></section>`;
+    }
+    const piles = reviewPiles(this._queue, this._skipped, this._excluded);
+    const groups = html`${this._renderGroup("notAnimal", piles.notAnimal)}${this._renderGroup("real", piles.real)}`;
+    const visit = this._current;
+    if (!visit && (piles.notAnimal.length || piles.real.length)) {
+      return html`<section aria-label="Review camera alerts"><div class="head"><h3>Review camera alerts</h3><div class="chips">${close}</div></div>${groups}</section>`;
+    }
+    if (!visit) {
+      const skipped = this._queue.length > 0;
+      return html`<section class="sheet card"><watcher-lu-state kind="empty" icon="mdi:check-circle-outline" heading=${skipped ? "Only skipped visits are left" : "All caught up"} message=${skipped ? "Skipped visits stay unanswered." : "No recent camera visits need a verdict."}><div slot="action" class="more">${skipped ? html`<watcher-lu-button kind="secondary" label="Show skipped" @click=${this._showSkipped}></watcher-lu-button>` : nothing}${close}</div></watcher-lu-state></section>`;
+    }
+    const left = piles.single.length;
+    const src = visitCrop(visit) ?? visitSnapshot(visit) ?? "";
+    const broken = this._broken === visit.id || !src;
+    const held = visit.seenAlert ? !visit.seenAlert.allowed : false;
+    const shift = this._drag ? `transform: translate(${this._drag.x}px, ${this._drag.y}px) rotate(${this._drag.x / 40}deg)` : "";
+    const sentinel = !isConfirmable(visit.species);
+    const name = sentinel ? "No species yet" : visit.species || UNIDENTIFIED;
+    const why = heldReason(visit);
+    return html`<section aria-label="Review camera alerts">
+      <div class="head"><h3>Review camera alerts</h3><div class="chips">
+        ${visit.seenAlert ? html`<watcher-lu-chip kind=${held ? "neutral" : "info"} label=${held ? (why ? `Held back: ${why}` : "Held back") : "Alert allowed"}></watcher-lu-chip>` : nothing}
+        <watcher-lu-chip label=${`${left} to go`}></watcher-lu-chip>${close}</div></div>
+      <article class="sheet card" aria-busy=${this._busy ? "true" : "false"}>
+        <div class=${`picture${this._drag ? " dragging" : ""}`} style=${shift} @dragstart=${(event: Event) => event.preventDefault()} @pointerdown=${this._onDown} @pointermove=${this._onMove} @pointerup=${this._onUp} @pointercancel=${this._onCancel}>
+          ${broken
+            ? html`<watcher-lu-state kind="empty" compact icon="mdi:image-off-outline" heading="No picture" message="Open the visit to see what is left of it."></watcher-lu-state>`
+            : html`<watcher-lu-image ratio="16/10" fit="contain" .src=${src} alt=${`${name} at ${visit.camera.name}`} @lu-image-error=${() => { this._broken = visit.id; }}></watcher-lu-image>`}
+        </div>
+        <div class="who"><strong>${name}</strong><span>${visit.camera.name} · ${ago(visit.startedAt)}</span></div>
+        ${broken ? nothing : html`<div class="answers">
+          ${canSayRight(visit) ? html`<watcher-lu-button kind="primary" icon="mdi:check" label="Species is right" ?disabled=${this._busy} @click=${() => this._answer("right")}></watcher-lu-button>` : nothing}
+          <watcher-lu-button kind="secondary" icon="mdi:swap-horizontal" label="Change species" ?disabled=${this._busy} @click=${() => this._answer("change")}></watcher-lu-button>
+          <watcher-lu-button kind="secondary" icon="mdi:paw" label="Animal, species unknown" ?disabled=${this._busy} @click=${() => this._answer("animal")}></watcher-lu-button>
+          <watcher-lu-button kind="secondary" icon="mdi:close" label="Not an animal" ?disabled=${this._busy} @click=${() => this._answer("not_animal")}></watcher-lu-button>
+          <watcher-lu-button kind="secondary" icon="mdi:help" label="Can't tell" ?disabled=${this._busy} @click=${() => this._answer("unknown")}></watcher-lu-button>
+        </div>`}
+        <div class="more">
+          <watcher-lu-button kind="quiet" icon="mdi:skip-next" label="Skip" ?disabled=${this._busy} @click=${() => this._answer("skip")}></watcher-lu-button>
+          <watcher-lu-button kind="quiet" icon="mdi:open-in-new" label="Open visit" @pointerdown=${() => this._emit("warm-visit", { id: visit.id })} @click=${() => this._emit("open-visit", { id: visit.id, visit })}></watcher-lu-button>
+        </div>
+        <p class="keys">→ right · ← not an animal · ↑ can't tell · ↓ skip · A animal · C change · O open</p>
+      </article>
+      ${groups}
+    </section>`;
+  }
+}
+
+customElements.define("watcher-alert-review", WatcherAlertReview);
+
+declare global { interface HTMLElementTagNameMap { "watcher-alert-review": WatcherAlertReview } }

@@ -26,7 +26,7 @@ export function weatherText(weather: RecordingWeather): string {
   return [weather.temp === null ? "" : `${weather.temp}${weather.unit}`, weather.conditions].filter(Boolean).join(" · ");
 }
 
-/** The answer of `kestrel/recordings` by visit id. Every id the server answered about is in it; one whose parts are missing has `null` for them. */
+/** The answer of `watcher/recordings` by visit id. Every id the server answered about is in it; one whose parts are missing has `null` for them. */
 export function readExtras(value: unknown): Record<string, RecordingExtras> {
   const items = value && typeof value === "object" && "items" in value ? value.items : null;
   const found: Record<string, RecordingExtras> = {};

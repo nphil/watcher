@@ -2,10 +2,10 @@
 // Post-install smoke check on the REAL panel: the Live tiles of snapshot-only cameras (no NVR card) show a current
 // picture, keep refreshing it about every 16 s while visible, and say how old it is when it is old.
 // Usage: node dev/smoke/live-pictures.mjs [--size 1280x1500] [--wait 45] [--local]
-//   It uses the bundle Home Assistant serves (the installed one); --local serves the newest bundle in custom_components/kestrel/frontend instead.
-//   The tiles are the `article.camera-tile` of the Live page; each holds a `kestrel-live-picture` (found through the panel's shadow root).
-// Needs the relay on 127.0.0.1:8124 (ha-relay-kestrel) and /data/home/tmp/ha-token. Prints no secrets (links are shown
-// without their signature). Screenshot: $OUT (default /tmp/kestrel-smoke). Exits non-zero when a tile that has a usable
+//   It uses the bundle Home Assistant serves (the installed one); --local serves the newest bundle in custom_components/watcher/frontend instead.
+//   The tiles are the `article.camera-tile` of the Live page; each holds a `watcher-live-picture` (found through the panel's shadow root).
+// Needs the relay on 127.0.0.1:8124 (ha-relay-watcher) and /data/home/tmp/ha-token. Prints no secrets (links are shown
+// without their signature). Screenshot: $OUT (default /tmp/watcher-smoke). Exits non-zero when a tile that has a usable
 // picture link never gets a picture, or a picture that did load is never refreshed.
 import { chromium } from "playwright-core";
 import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -15,15 +15,15 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : (argv[i + 1]?.startsWith("--") || argv[i + 1] === undefined ? true : argv[i + 1]); };
-const base = String(flag("base", process.env.KESTREL_BASE ?? "http://127.0.0.1:8124"));
-const tokenFile = String(flag("token-file", process.env.KESTREL_TOKEN_FILE ?? "/data/home/tmp/ha-token"));
+const base = String(flag("base", process.env.WATCHER_BASE ?? "http://127.0.0.1:8124"));
+const tokenFile = String(flag("token-file", process.env.WATCHER_TOKEN_FILE ?? "/data/home/tmp/ha-token"));
 const [W, H] = String(flag("size", "1280x1500")).split("x").map(Number);
 const WAIT_MS = Number(flag("wait", 45)) * 1000;
-const OUT = process.env.OUT ?? "/tmp/kestrel-smoke";
+const OUT = process.env.OUT ?? "/tmp/watcher-smoke";
 mkdirSync(OUT, { recursive: true });
 
 function newestBundle() {
-  const dir = join(root, "../custom_components/kestrel/frontend");
+  const dir = join(root, "../custom_components/watcher/frontend");
   return readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => join(dir, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 
@@ -36,7 +36,7 @@ await context.addInitScript(([secret, origin]) => {
 }, [token, base]);
 if (flag("local", false)) {
   const body = readFileSync(newestBundle());
-  await context.route("**/kestrel-static/kestrel.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
+  await context.route("**/watcher-static/watcher.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
 }
 const page = await context.newPage();
 const errors = [];
@@ -56,12 +56,12 @@ page.on("response", (response) => {
 });
 
 const HELPERS = "window.__deep = (r, s, o = []) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, s, o)); return o; };";
-await page.goto(`${base}/kestrel/live`, { waitUntil: "domcontentloaded" });
+await page.goto(`${base}/watcher/live`, { waitUntil: "domcontentloaded" });
 await page.evaluate(HELPERS);
-await page.waitForFunction(() => window.__deep(document, "kestrel-panel")[0]?.shadowRoot.querySelector(".camera-tile"), null, { timeout: 60000 });
-console.log("bundle in use:", flag("local", false) ? `${newestBundle().split("/").pop()} (newest local)` : await page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /kestrel-static\/kestrel\./.test(n)).map((n) => n.split("/").pop()).join(" ")));
+await page.waitForFunction(() => window.__deep(document, "watcher-panel")[0]?.shadowRoot.querySelector(".camera-tile"), null, { timeout: 60000 });
+console.log("bundle in use:", flag("local", false) ? `${newestBundle().split("/").pop()} (newest local)` : await page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /watcher-static\/watcher\./.test(n)).map((n) => n.split("/").pop()).join(" ")));
 
-const snapshot = () => page.evaluate(() => window.__deep(document, "kestrel-panel")[0].shadowRoot.querySelectorAll("kestrel-live-picture")).then(() => page.evaluate(() => [...window.__deep(document, "kestrel-panel")[0].shadowRoot.querySelectorAll("kestrel-live-picture")].map((p) => {
+const snapshot = () => page.evaluate(() => window.__deep(document, "watcher-panel")[0].shadowRoot.querySelectorAll("watcher-live-picture")).then(() => page.evaluate(() => [...window.__deep(document, "watcher-panel")[0].shadowRoot.querySelectorAll("watcher-live-picture")].map((p) => {
   const r = p.getBoundingClientRect();
   const src = p.src ?? "";
   return {

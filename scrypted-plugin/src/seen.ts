@@ -6,7 +6,7 @@
 //
 // Why this exists: one animal can be reported at the same instant as two detections with different
 // tracker ids and different labels (a raccoon scored "Common Raccoon" 0.84 and, 0.75 s later,
-// "Southern Flying Squirrel" 0.82). The per-species cooldown treats those as two species, so Kestrel
+// "Southern Flying Squirrel" 0.82). The per-species cooldown treats those as two species, so Watcher
 // made two visits -- and the Events Recorder clip, which began between the two start times, linked
 // to only one of them. Detections of one animal at one moment are one visit, whatever they are
 // labelled; the loser's label is kept as a suggestion.
@@ -273,7 +273,7 @@ export function decideSeenAlert(mode: SeenAlertMode, muted: boolean, species: st
 // label (or has waited out the unidentified grace period). The unit tests call these same
 // functions, so the order of the checks below is tested rather than copied.
 
-// What the decision reads from the store; KestrelStore satisfies it as is.
+// What the decision reads from the store; WatcherStore satisfies it as is.
 export interface SeenLookup {
     getVisit(id: string): Visit | undefined;
     findSeenNear(cameraId: string, at: number, windowMs: number): Visit | undefined;

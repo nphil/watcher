@@ -1,4 +1,4 @@
-// Kestrel's own clip files: where they live, how a clip is copied into the store, how one is cut out of the NVR's recording
+// Watcher's own clip files: where they live, how a clip is copied into the store, how one is cut out of the NVR's recording
 // with ffmpeg, and the keeper that looks after them (copy when a clip becomes ready, migrate the old ones, notice vanished
 // files, delete on request). It uses Node built-ins only (no Scrypted SDK) and imports types only from the store, so the unit
 // tests import it directly and drive it against a real store in a temp directory.
@@ -16,10 +16,10 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { GrayFrames } from './align';
-import type { ClipDeletedBy, ClipSource, KestrelStore, Visit } from './store';
+import type { ClipDeletedBy, ClipSource, WatcherStore, Visit } from './store';
 
 // On the big NVR disk, not the small plugin volume. One folder per camera, one file per visit.
-export const CLIP_STORE_DIR = '/NVR/kestrel/clips';
+export const CLIP_STORE_DIR = '/NVR/watcher/clips';
 
 const UNSAFE_NAME = /[^A-Za-z0-9._-]/g;
 // Copying the NVR's stream takes seconds (it is served about 20 times faster than real time); the encode shares a loaded host at
@@ -270,7 +270,7 @@ export async function cutClip(request: CutRequest): Promise<CutOutcome> {
 }
 
 export interface KeeperPorts {
-    store: KestrelStore;
+    store: WatcherStore;
     // The clip store's directory.
     root: string;
     // Tells the dashboards a visit changed (a `visit_updated` event).
@@ -291,7 +291,7 @@ export interface KeeperOptions {
     now?: () => number;
 }
 
-// How long Kestrel keeps the clip of a visit nobody has confirmed (status auto or learned): the nightly maintenance deletes it once the visit is older.
+// How long Watcher keeps the clip of a visit nobody has confirmed (status auto or learned): the nightly maintenance deletes it once the visit is older.
 export const UNCONFIRMED_CLIP_DAYS = 90;
 
 // What a delete removes: the first three are what `POST clips/delete` carries; `unconfirmedBefore` is the nightly retention (expireUnconfirmed).
@@ -299,7 +299,7 @@ export type ClipDeleteRequest = { visitIds: string[] } | { olderThan: number } |
 export interface ClipDeleteResult { deleted: number; freedBytes: number }
 
 const MAX_DELETE_IDS = 1_000;
-// This many of Kestrel's own clips missing from one batch, and no kept clip of the batch present, is taken to be a disk that is not there.
+// This many of Watcher's own clips missing from one batch, and no kept clip of the batch present, is taken to be a disk that is not there.
 const MASS_VANISH = 5;
 
 function badRequest(message: string): Error {
@@ -333,7 +333,7 @@ export function parseClipDelete(body: Record<string, unknown>, now: number): Cli
 }
 
 // Looks after the clips of visits. The Events Recorder prunes its clips (20 GB per camera) and the NVR deletes its footage after
-// its retention, so every clip that becomes ready gets a copy of its own in Kestrel's clip store, which only a delete (a person's request,
+// its retention, so every clip that becomes ready gets a copy of its own in Watcher's clip store, which only a delete (a person's request,
 // or the nightly removal of clips nobody confirmed) takes anything out of (it is outside the plugin's media budget).
 export class ClipKeeper {
     private readonly ports: KeeperPorts;
@@ -374,7 +374,7 @@ export class ClipKeeper {
         if (visit) this.ports.announce(visit);
     }
 
-    // Whether a clip file that is not there means the clip is gone: always for another plugin's file, but for one of Kestrel's own only
+    // Whether a clip file that is not there means the clip is gone: always for another plugin's file, but for one of Watcher's own only
     // while the clip store itself is there (a disk that has not come back yet is not a deleted clip).
     isGone(file: string | null): boolean {
         if (!file) return true;
@@ -383,7 +383,7 @@ export class ClipKeeper {
     }
 
     // Every ready clip's file must still exist. One that vanished (deleted by hand, pruned by the Events Recorder) turns the clip into
-    // 'deleted' so nobody is offered a dead link. A batch per call, walking through ALL ready clips. When every one of Kestrel's own
+    // 'deleted' so nobody is offered a dead link. A batch per call, walking through ALL ready clips. When every one of Watcher's own
     // clips in a batch is missing at once, that is a disk that is not mounted rather than a clean-out: their links are left alone.
     checkVanished(): void {
         const { store, root } = this.ports;
@@ -395,7 +395,7 @@ export class ClipKeeper {
         const diskMissing = oursGone >= MASS_VANISH && oursGone === rows.filter(ours).length;
         if (diskMissing && this.now() - this.storeWarnedAt > 3_600_000) {
             this.storeWarnedAt = this.now();
-            this.ports.warn(`${oursGone} of Kestrel's own clips are missing from ${root} at once: leaving their links alone in case the disk is not mounted.`);
+            this.ports.warn(`${oursGone} of Watcher's own clips are missing from ${root} at once: leaving their links alone in case the disk is not mounted.`);
         }
         for (const row of gone) {
             if (diskMissing && ours(row)) continue;
@@ -456,7 +456,7 @@ export class ClipKeeper {
         return { deleted, freedBytes };
     }
 
-    // The nightly clean-out: Kestrel's own clips of visits nobody has confirmed (status auto or learned) that started more than
+    // The nightly clean-out: Watcher's own clips of visits nobody has confirmed (status auto or learned) that started more than
     // UNCONFIRMED_CLIP_DAYS ago are deleted, exactly like a delete on request but by 'retention'. Confirming or correcting a visit keeps
     // its clip. A deleted clip is not selected again, so running this twice does nothing more.
     expireUnconfirmed(): Promise<ClipDeleteResult> {
@@ -476,7 +476,7 @@ export class ClipKeeper {
             }
             return { file: destination, bytes: await copyIntoStore(file, destination) };
         } catch (error) {
-            this.ports.warn(`Could not copy the clip of visit ${visitId} into Kestrel's clip store (${this.ports.root}): ${String(error)}`);
+            this.ports.warn(`Could not copy the clip of visit ${visitId} into Watcher's clip store (${this.ports.root}): ${String(error)}`);
             return undefined;
         }
     }

@@ -28,7 +28,7 @@ test("the heading is the name, or 'Unknown person'; the line under it says how s
   assert.equal(visitTitle({ known: false, personName: null }), "Unknown person");
   assert.equal(visitDetail({ known: true, reason: null, confidence: 0.912, reviewed: false }), "91% match");
   assert.equal(visitDetail({ known: true, reason: null, confidence: 0.9, reviewed: true }), "Confirmed by you");
-  assert.equal(visitDetail({ known: true, reason: null, confidence: null, reviewed: false }), "Named by Kestrel");
+  assert.equal(visitDetail({ known: true, reason: null, confidence: null, reviewed: false }), "Named by Watcher");
   assert.match(visitDetail({ known: false, reason: "night", confidence: null, reviewed: false }), /Night-vision/);
   assert.match(visitDetail({ known: false, reason: "low_quality", confidence: null, reviewed: false }), /too small or blurry/);
   assert.equal(visitDetail({ known: false, reason: null, confidence: null, reviewed: false }), "Not named yet.");

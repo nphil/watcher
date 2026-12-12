@@ -6,19 +6,19 @@ import { runSmoke } from "./lib/fixture.mjs";
 runSmoke("fixture-description", async (fx) => {
   const { page } = fx;
   const about = () => fx.ev((deep) => {
-    const root = deep(window.__panelRoot(), "kestrel-species-sheet")[0]?.shadowRoot;
+    const root = deep(window.__panelRoot(), "watcher-species-sheet")[0]?.shadowRoot;
     const section = [...(root?.querySelectorAll("section.block") ?? [])].find((block) => block.querySelector("h3")?.textContent === "About");
     return {
       present: Boolean(section),
       busy: section?.getAttribute("aria-busy") === "true",
-      loading: Boolean(section?.querySelector('kestrel-lu-state[kind="loading"]')),
+      loading: Boolean(section?.querySelector('watcher-lu-state[kind="loading"]')),
       text: section?.querySelector(".blurb")?.textContent?.slice(0, 40) ?? "",
       credit: [...(section?.querySelectorAll(".credit a") ?? [])].length,
       height: Math.round(section?.getBoundingClientRect().height ?? 0),
     };
   });
   const openCardinal = async () => {
-    await fx.open("/kestrel/wildlife");
+    await fx.open("/watcher/wildlife");
     await fx.poll(async () => (await fx.panel.count("button.species-tile")) > 0, { timeout: 15000 });
     await page.locator('button.species-tile[aria-label^="Northern Cardinal."]').first().click();
     await fx.poll(() => fx.panel.speciesOpen(), { timeout: 8000 });
@@ -37,7 +37,7 @@ runSmoke("fixture-description", async (fx) => {
   await fx.shot("2-about-filled");
 
   // ---- the late answer fails ---------------------------------------------------------------------------------------------------------------------------------
-  await fx.open("/kestrel/wildlife?fail=description");
+  await fx.open("/watcher/wildlife?fail=description");
   await fx.poll(async () => (await fx.panel.count("button.species-tile")) > 0, { timeout: 15000 });
   await page.locator('button.species-tile[aria-label^="Northern Cardinal."]').first().click();
   await fx.poll(() => fx.panel.speciesOpen(), { timeout: 8000 });

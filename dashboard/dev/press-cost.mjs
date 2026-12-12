@@ -12,9 +12,9 @@
  *   nice -n 15 node dev/press-cost.mjs [--size 390x844] [--rounds 5] [--local]
  *
  * Runs on the real panel through the relay. It uses the bundle Home Assistant serves (the installed one) unless --local
- * serves the newest bundle in custom_components/kestrel/frontend. The controls are the toolkit's: app-shell nav items
- * (`a.item` inside `kestrel-lu-nav`), tiles and chips of the showing view, the segmented filter and the species sheet's
- * recordings (found through the shell, the view stack and `kestrel-lu-sheet`, as in perf-check). --base and --token-file
+ * serves the newest bundle in custom_components/watcher/frontend. The controls are the toolkit's: app-shell nav items
+ * (`a.item` inside `watcher-lu-nav`), tiles and chips of the showing view, the segmented filter and the species sheet's
+ * recordings (found through the shell, the view stack and `watcher-lu-sheet`, as in perf-check). --base and --token-file
  * default as in perf-check. Exits non-zero when a control is over budget. Never prints the Home Assistant token.
  */
 import { chromium } from "playwright-core";
@@ -26,8 +26,8 @@ import { loadavg } from "node:os";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const flag = (name, fallback = undefined) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : (argv[i + 1]?.startsWith("--") || argv[i + 1] === undefined ? true : argv[i + 1]); };
-const base = String(flag("base", process.env.KESTREL_BASE ?? "http://127.0.0.1:8124"));
-const tokenFile = String(flag("token-file", process.env.KESTREL_TOKEN_FILE ?? "/data/home/tmp/ha-token"));
+const base = String(flag("base", process.env.WATCHER_BASE ?? "http://127.0.0.1:8124"));
+const tokenFile = String(flag("token-file", process.env.WATCHER_TOKEN_FILE ?? "/data/home/tmp/ha-token"));
 const [W, H] = String(flag("size", "390x844")).split("x").map(Number);
 const ROUNDS = Number(flag("rounds", 5));
 const BUDGET_MS = 8;
@@ -36,7 +36,7 @@ const FRAME_WORK = ["UpdateLayoutTree", "Layout", "PrePaint", "Paint", "Layerize
 const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)] : NaN; };
 
 function newestBundle() {
-  const dir = join(root, "../custom_components/kestrel/frontend");
+  const dir = join(root, "../custom_components/watcher/frontend");
   return readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => join(dir, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 
@@ -50,7 +50,7 @@ await context.addInitScript(([secret, origin]) => {
 }, [token, base]);
 if (flag("local")) {
   const body = readFileSync(newestBundle());
-  await context.route("**/kestrel-static/kestrel.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
+  await context.route("**/watcher-static/watcher.*.js*", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body }));
 }
 const page = await context.newPage();
 const cdp = await context.newCDPSession(page);
@@ -59,20 +59,20 @@ const cdp = await context.newCDPSession(page);
 const HELPERS = `
 window.__deep = (r, s, o = []) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, s, o)); return o; };
 window.__k = {
-  panel: () => window.__deep(document, 'kestrel-panel')[0],
+  panel: () => window.__deep(document, 'watcher-panel')[0],
   sr: () => window.__k.panel()?.shadowRoot,
-  shell: () => window.__k.sr().querySelector('kestrel-lu-app-shell'),
-  stack: () => window.__k.sr()?.querySelector('kestrel-lu-view-stack'),
+  shell: () => window.__k.sr().querySelector('watcher-lu-app-shell'),
+  stack: () => window.__k.sr()?.querySelector('watcher-lu-view-stack'),
   view: (id) => { const stack = window.__k.stack(); return stack?.querySelector(':scope > [data-view="' + (id ?? stack.current) + '"]'); },
-  nav: () => window.__deep(window.__k.shell().shadowRoot, 'kestrel-lu-nav')[0],
+  nav: () => window.__deep(window.__k.shell().shadowRoot, 'watcher-lu-nav')[0],
   navItem: (id) => window.__k.nav()?.shadowRoot.querySelector('a.item[href$="/' + id + '"]'),
-  sheet: () => window.__k.sr().querySelector('kestrel-species-sheet')?.shadowRoot.querySelector('kestrel-lu-sheet[layer="species"]'),
+  sheet: () => window.__k.sr().querySelector('watcher-species-sheet')?.shadowRoot.querySelector('watcher-lu-sheet[layer="species"]'),
   sheetClose: (sheet) => sheet?.shadowRoot.querySelector('.close') ?? (sheet && window.__deep(sheet.shadowRoot, '[data-dialog="close"], [aria-label="Close"]')[0]),
   sheetTitle: (sheet) => sheet?.shadowRoot.querySelector('#title') ?? (sheet && window.__deep(sheet.shadowRoot, 'h2, .header-title')[0]) ?? sheet?.firstElementChild,
 };`;
-await page.goto(`${base}/kestrel/live`, { waitUntil: "domcontentloaded" });
+await page.goto(`${base}/watcher/live`, { waitUntil: "domcontentloaded" });
 await page.evaluate(HELPERS);
-await page.waitForFunction(() => window.__k.view?.("live")?.querySelector("kestrel-lu-chip[interactive]"), null, { timeout: 60000 });
+await page.waitForFunction(() => window.__k.view?.("live")?.querySelector("watcher-lu-chip[interactive]"), null, { timeout: 60000 });
 await page.waitForTimeout(3000);
 
 const TRACE = ["devtools.timeline", "disabled-by-default-devtools.timeline", "toplevel"];
@@ -129,14 +129,14 @@ async function compare(label, find, inert = "(k) => k.shell().shadowRoot.querySe
 
 const NAV = (id) => `(k) => k.navItem('${id}')`;
 await compare("camera tile", "(k) => k.view('live').querySelector('.camera-focus')");
-await compare("sighting chip", "(k) => k.view('live').querySelector('kestrel-lu-chip[interactive]')?.shadowRoot.querySelector('button.chip')");
+await compare("sighting chip", "(k) => k.view('live').querySelector('watcher-lu-chip[interactive]')?.shadowRoot.querySelector('button.chip')");
 await compare("nav tab", NAV("wildlife"));
 
 await page.evaluate(() => window.__k.navItem("wildlife").click());
 await page.waitForFunction(() => window.__k.stack().current === "wildlife" && window.__k.view("wildlife")?.querySelector("button.species-tile"), null, { timeout: 30000 });
 await page.waitForTimeout(2000);
 await compare("species tile", "(k) => k.view('wildlife').querySelector('button.species-tile')");
-await compare("filter option", "(k) => [...k.view('wildlife').querySelector('kestrel-lu-segmented').shadowRoot.querySelectorAll('[role=radio]')].find((r) => r.getAttribute('aria-checked') !== 'true')");
+await compare("filter option", "(k) => [...k.view('wildlife').querySelector('watcher-lu-segmented').shadowRoot.querySelectorAll('[role=radio]')].find((r) => r.getAttribute('aria-checked') !== 'true')");
 
 // The sheet of the species with the most recordings.
 const opened = await page.evaluate(() => {
@@ -148,11 +148,11 @@ const opened = await page.evaluate(() => {
   return true;
 });
 if (opened) {
-  await page.waitForFunction(() => window.__k.sheet()?.querySelector("kestrel-recording-list")?.shadowRoot.querySelector(".play"), null, { timeout: 20000 }).catch(() => undefined);
+  await page.waitForFunction(() => window.__k.sheet()?.querySelector("watcher-recording-list")?.shadowRoot.querySelector(".play"), null, { timeout: 20000 }).catch(() => undefined);
   await page.waitForTimeout(2500);
   const title = "(k) => k.sheetTitle(k.sheet())";
-  await compare("sheet: play button", "(k) => k.sheet().querySelector('kestrel-recording-list').shadowRoot.querySelector('.play:not(:disabled)')", title);
-  await compare("sheet: recording row", "(k) => k.sheet().querySelector('kestrel-recording-list').shadowRoot.querySelector('.open')", title);
+  await compare("sheet: play button", "(k) => k.sheet().querySelector('watcher-recording-list').shadowRoot.querySelector('.play:not(:disabled)')", title);
+  await compare("sheet: recording row", "(k) => k.sheet().querySelector('watcher-recording-list').shadowRoot.querySelector('.open')", title);
   await compare("sheet: close button", "(k) => k.sheetClose(k.sheet())", title);
 } else console.log("sheet                    no species with recordings, skipped");
 

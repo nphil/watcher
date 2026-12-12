@@ -4,7 +4,7 @@ import type { Species } from "./types.ts";
 /** Who wrote a species' description and under which licence. The links are https addresses, or null. */
 export interface DescriptionCredit { name: string; url: string | null; licence: string; licenceUrl: string | null }
 
-/** What the plugin and Home Assistant add to a species sheet's answer (`kestrel/species/detail`). Anything missing or odd is empty, never an error. */
+/** What the plugin and Home Assistant add to a species sheet's answer (`watcher/species/detail`). Anything missing or odd is empty, never an error. */
 export interface SpeciesFacts {
   /** Visits per day, oldest first, the last one is today. */
   perDay: number[];
@@ -57,7 +57,7 @@ export function trimBlurb(value: string, max = MAX_BLURB): string {
   return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:.-]+$/, "")}…`;
 }
 
-/** Reads `kestrel/species/detail` for what the sheet adds to the species list's own fields. The fields are on the top level of the answer; an answer that
+/** Reads `watcher/species/detail` for what the sheet adds to the species list's own fields. The fields are on the top level of the answer; an answer that
  * nests the species in `species` is read too. */
 export function speciesFacts(raw: unknown): SpeciesFacts {
   const top = record(raw);
@@ -85,7 +85,7 @@ export function speciesFacts(raw: unknown): SpeciesFacts {
   };
 }
 
-/** The facts once the late answer (`kestrel/species/description`) is in: the description with its credit, and the scientific name it found when the sheet
+/** The facts once the late answer (`watcher/species/description`) is in: the description with its credit, and the scientific name it found when the sheet
  * had none, are added, and the waiting is over. An answer with no description (or an odd one) simply ends the waiting. */
 export function withLateDescription(facts: SpeciesFacts, raw: unknown): SpeciesFacts {
   const late = speciesFacts(raw);

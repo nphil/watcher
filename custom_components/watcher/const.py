@@ -1,0 +1,59 @@
+"""Shared constants for Watcher."""
+
+from __future__ import annotations
+
+DOMAIN = "watcher"
+CONF_URL = "url"
+CONF_API_KEY = "api_key"
+CONF_POLL_TIMEOUT = "poll_timeout"
+CONF_AUDIO_URL = "audio_url"
+CONF_AUDIO_KEY = "audio_key"
+CONF_AUDIO_BACKFILL_DAYS = "audio_backfill_days"
+CONF_XENO_CANTO_KEY = "xeno_canto_key"
+AUDIO_KEY_HEADER = "X-Kestrel-Audio-Key"
+
+DEFAULT_URL = "http://192.168.1.69:11080/endpoint/@nphil/watcher/public"
+DEFAULT_POLL_TIMEOUT = 25
+MIN_POLL_TIMEOUT = 1
+MAX_POLL_TIMEOUT = 25
+DEFAULT_AUDIO_BACKFILL_DAYS = 30
+MAX_AUDIO_BACKFILL_DAYS = 30  # BirdNET-Go and the audio service both keep recordings for 30 days
+
+INTEGRATION_VERSION = "2.0.0"
+STATIC_PATH = "/watcher-static"
+# People pictures and clips are served by the plugin's People routes (`people/media/<kind>/<id>`), not by `media/<kind>/<id>`.
+PEOPLE_MEDIA_KINDS = frozenset({"person_photo", "person_face", "person_ref", "person_camera", "person_clip"})
+MEDIA_KINDS = frozenset({"snap", "crop", "clip", "audio", "species", "camera", "live", "birdnet_audio", "birdnet_clip", "birdnet_preview", "birdnet_spectrogram", "species_ref", "species_ref_info", "species_sound"}) | PEOPLE_MEDIA_KINDS
+MEDIA_URL_TTL_HOURS = 12
+
+# Each non-empty batch of plugin events is sent on this dispatcher signal. Dashboard
+# subscriptions listen to the signal rather than to a coordinator, so they keep working
+# when a config-entry reload replaces the coordinator.
+SIGNAL_EVENTS = f"{DOMAIN}_events"
+
+# BirdNET-Go runs as its own Home Assistant add-on. HA core reaches its API on the
+# internal add-on network directly (no auth needed there); the ingress path is HA's
+# own stable reverse-proxied route to the add-on's web UI, for a human "open it" link.
+BIRDNET_GO_INTERNAL_URL = "http://db21ed7f-birdnet-go:8080"
+BIRDNET_GO_INGRESS_PATH = "/hassio/ingress/db21ed7f_birdnet-go"
+
+# Per-item availability verdict (see birdnet_availability.py) for heard-visit audio that BirdNET-Go may not
+# actually have (a low-confidence detection whose clip it never saved). Positive never expires (a saved clip
+# is not deleted); negative is rechecked after a couple of minutes, since a clip can land a few seconds after
+# its MQTT detection message.
+BIRDNET_AUDIO_NEGATIVE_CACHE_MINUTES = 2
+
+# Sidebar panel (replaces the Lovelace dashboard to avoid its cold-load race).
+PANEL_URL_PATH = "watcher"
+PANEL_COMPONENT_NAME = "watcher-panel"
+PANEL_SIDEBAR_TITLE = "Watcher"
+PANEL_SIDEBAR_ICON = "mdi:cctv"
+
+# Preserve stable, readable entity IDs for the original wildlife cameras. New
+# wildlife cameras use a slug derived from the plugin's camera name.
+KNOWN_CAMERA_SLUGS = {
+    "88": "backyard_camera",
+    "103": "back_door_camera",
+    "104": "front_door_camera",
+    "106": "bird_camera",
+}

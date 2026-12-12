@@ -39,7 +39,7 @@ export class MockConnection implements HassConnection {
     for (const listener of [...this.listeners[type]]) listener(this);
   }
 
-  /** Delivers a push message to every subscription (what the integration's `kestrel/subscribe` stream does). */
+  /** Delivers a push message to every subscription (what the integration's `watcher/subscribe` stream does). */
   push(message: unknown): void {
     for (const callback of [...this.subscriptions.keys()]) (callback as (message: unknown) => void)(message);
   }
@@ -117,7 +117,7 @@ export class MockHa {
       hassUrl: (path = "") => `${location.origin}${path}`,
       states: {},
       user: { is_admin: true, name: "Nitin" },
-      panelUrl: "kestrel",
+      panelUrl: "watcher",
     };
   }
 

@@ -3,19 +3,19 @@
 // when a save fails), an older plugin that has none (no control, no line), and an answer about a picture that was replaced meanwhile (refused, the card
 // is refreshed, the second answer is saved).
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-checker.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-checker (OUT=... changes it). The health, settings and visits come from dev/harness.ts.
-process.env.OUT ??= "/tmp/kestrel-checker";
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-checker (OUT=... changes it). The health, settings and visits come from dev/harness.ts.
+process.env.OUT ??= "/tmp/watcher-checker";
 const { runSmoke } = await import("./lib/fixture.mjs");
 
 const readRows = (deep) => [...deep(window.__panelRoot(), ".alert-list li")].filter((el) => window.__shown(el)).map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim());
 const readCheckerLines = (deep) => [...deep(window.__panelRoot(), ".alert-list .checker")].filter((el) => window.__shown(el)).map((el) => `${el.dataset.state}: ${(el.textContent ?? "").replace(/\s+/g, " ").trim()}`);
 /** The sheet's checker controls: one radio group per camera, the checked option and the text under it. */
-const readControls = (deep) => deep(window.__panelRoot(), "kestrel-lu-segmented")
+const readControls = (deep) => deep(window.__panelRoot(), "watcher-lu-segmented")
   .filter((el) => /alert checker$/.test(el.label ?? "") && window.__shown(el))
   .map((el) => ({ label: el.label, value: el.value, about: (el.nextElementSibling?.textContent ?? "").replace(/\s+/g, " ").trim() }));
-const readToast = (deep) => deep(document, "kestrel-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | ");
+const readToast = (deep) => deep(document, "watcher-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | ");
 const readCard = (deep) => {
-  const card = deep(window.__panelRoot(), "kestrel-alert-review").find((el) => window.__shown(el));
+  const card = deep(window.__panelRoot(), "watcher-alert-review").find((el) => window.__shown(el));
   return card ? (card.shadowRoot.querySelector(".who strong")?.textContent ?? "").replace(/\s+/g, " ").trim() : null;
 };
 
@@ -23,8 +23,8 @@ await runSmoke("fixture-checker", async (fx) => {
   const { page } = fx;
   const calls = (type) => page.evaluate((wanted) => window.__ha.calls.filter((call) => call.type === wanted).map((call) => call.message), type);
   const openInsights = async (query = "") => {
-    await fx.open(`/kestrel/insights${query}`);
-    await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "kestrel-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
+    await fx.open(`/watcher/insights${query}`);
+    await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "watcher-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
   };
   const openSettings = async () => {
     await page.getByRole("button", { name: "Settings" }).first().click({ timeout: 8000 });
@@ -48,8 +48,8 @@ await runSmoke("fixture-checker", async (fx) => {
   await fx.shot("settings");
   await page.getByRole("radiogroup", { name: "Backyard alert checker" }).getByRole("radio", { name: "Off" }).click({ timeout: 5000 });
   controls = await fx.poll(async () => { const c = await fx.ev(readControls); return c.find((x) => x.label === "Backyard alert checker")?.value === "off" ? c : null; }, { timeout: 5000 }) ?? [];
-  await fx.poll(() => page.evaluate(() => window.__ha.calls.some((call) => call.type === "kestrel/settings/set" && call.answeredAt)), { timeout: 5000 });
-  const saved = (await calls("kestrel/settings/set")).at(-1);
+  await fx.poll(() => page.evaluate(() => window.__ha.calls.some((call) => call.type === "watcher/settings/set" && call.answeredAt)), { timeout: 5000 });
+  const saved = (await calls("watcher/settings/set")).at(-1);
   await fx.check("(2) choosing Off for one camera saves that camera only", JSON.stringify(saved?.settings) === JSON.stringify({ seenCheckerModes: { 88: "off" } }), JSON.stringify(saved));
   await fx.check("(2) Off says nothing is held back, the other cameras stay on Auto", controls.find((c) => c.label === "Backyard alert checker")?.about === "Nothing is held back by the checker on this camera." && controls.filter((c) => c.value === "auto").length === controls.length - 1, JSON.stringify(controls.map((c) => c.value)));
   await openInsights();
@@ -69,7 +69,7 @@ await runSmoke("fixture-checker", async (fx) => {
   await openInsights("?checker=none");
   const none = await fx.ev(readCheckerLines);
   controls = await openSettings() ?? [];
-  const settingsText = await fx.ev((deep) => (deep(window.__panelRoot(), "kestrel-settings-sheet")[0]?.shadowRoot?.textContent ?? "").replace(/\s+/g, " "));
+  const settingsText = await fx.ev((deep) => (deep(window.__panelRoot(), "watcher-settings-sheet")[0]?.shadowRoot?.textContent ?? "").replace(/\s+/g, " "));
   await fx.check("(4) an older plugin gets no checker line and no checker control", none.length === 0 && controls.length === 0 && !/Alert checker/.test(settingsText ?? ""), `${none.length} lines, ${controls.length} controls`);
 
   // ---- (5) an answer about a picture that was replaced meanwhile --------------------------------------------------------------------------------
@@ -78,7 +78,7 @@ await runSmoke("fixture-checker", async (fx) => {
   await fx.poll(async () => (await fx.ev(readCard)) === "Eastern Gray Squirrel", { timeout: 6000 });
   await page.keyboard.press("ArrowRight");
   await fx.poll(async () => (await fx.ev(readCard)) === "Unidentified animal", { timeout: 6000 });
-  const confirm = (await calls("kestrel/visit/confirm")).at(-1);
+  const confirm = (await calls("watcher/visit/confirm")).at(-1);
   await fx.check("(5) an answer names the picture revision the person looked at", confirm?.visit_id === "fx-alert-1" && confirm?.crop_revision === 1, JSON.stringify(confirm));
 
   await openInsights("?stale=picture");
@@ -91,6 +91,6 @@ await runSmoke("fixture-checker", async (fx) => {
   await fx.shot("picture-changed");
   await page.keyboard.press("n");
   await fx.poll(async () => (await fx.ev(readCard)) === "Unidentified animal", { timeout: 6000 });
-  const answers = (await calls("kestrel/visit/correct")).filter((message) => message.visit_id === "fx-alert-1");
+  const answers = (await calls("watcher/visit/correct")).filter((message) => message.visit_id === "fx-alert-1");
   await fx.check("(5) the card was refreshed, so the second answer names the new revision and is saved", answers.length === 2 && answers[0].crop_revision === 1 && answers[1].crop_revision === 2, JSON.stringify(answers.map((a) => a.crop_revision)));
 });

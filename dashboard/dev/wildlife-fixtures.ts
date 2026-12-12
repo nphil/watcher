@@ -176,7 +176,7 @@ const WEATHER = [
  * a picture hold one of each, so a short screen shows them all at once (a picture is asked for again only while it is on screen). */
 const TROUBLE = ["flaky", "err", "slow", "", "blank", ""];
 
-/** `kestrel/recordings`: by the number a visit id ends in, every fifth has no weather, every sixth no spectrogram yet, and one in six a spectrogram BirdNET-Go cannot draw (the media route answers 204).
+/** `watcher/recordings`: by the number a visit id ends in, every fifth has no weather, every sixth no spectrogram yet, and one in six a spectrogram BirdNET-Go cannot draw (the media route answers 204).
  * With `trouble` every recording has a picture, but they go wrong in turn: see TROUBLE. */
 export function recordingsAnswer(ids: unknown, media: (kind: string, id: string) => string, trouble = false): { items: Record<string, { weather: unknown; spectrogram: string | null }> } {
   const wanted = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string").slice(0, 20) : [];

@@ -7,11 +7,11 @@ const { HIGHLIGHT_SHOWS, KIND_CHOICES, LIST_LIMIT, eyebrow, filterOf, highlightC
 
 const NOW = Date.UTC(2026, 10, 14, 15, 0, 0);
 const MIN = 60_000;
-const item = (extra = {}) => ({ species: "Carolina Wren", scientific: "Thryothorus ludovicianus", grp: "bird", kind: "heard", count: 12, total: 80, at: NOW - 3 * MIN, visitId: "v-91", hasPhoto: true, photo_url: "/api/kestrel/media/species/1?authSig=a", referenceImage: null, ...extra });
+const item = (extra = {}) => ({ species: "Carolina Wren", scientific: "Thryothorus ludovicianus", grp: "bird", kind: "heard", count: 12, total: 80, at: NOW - 3 * MIN, visitId: "v-91", hasPhoto: true, photo_url: "/api/watcher/media/species/1?authSig=a", referenceImage: null, ...extra });
 
 test("a card with no settings is the latest visit of the last 7 days, both kinds, with everything switched on but the Latin name", () => {
   assert.deepEqual(highlightConfig(undefined), { show: "latest", period: "week", kinds: "both", showName: true, showScientific: false, showTime: true, showCount: true });
-  assert.deepEqual(highlightConfig({ type: "custom:kestrel-highlight-card" }), highlightConfig(null));
+  assert.deepEqual(highlightConfig({ type: "custom:watcher-highlight-card" }), highlightConfig(null));
   assert.deepEqual(listConfig(undefined), { period: "week", limit: 6, kinds: "both" });
 });
 
@@ -46,7 +46,7 @@ test("a highlight is read from the server's answer, and one that names no specie
   assert.equal(read.total, 80);
   assert.equal(read.at, NOW - 3 * MIN);
   assert.equal(read.visitId, "v-91");
-  assert.equal(read.photo_url, "/api/kestrel/media/species/1?authSig=a");
+  assert.equal(read.photo_url, "/api/watcher/media/species/1?authSig=a");
   assert.equal(read.referenceImage, null);
   for (const bad of [null, undefined, 4, "wren", {}, item({ species: "" }), item({ species: "  " }), item({ kind: "smelled" }), item({ kind: undefined })]) assert.equal(readHighlight(bad), null, JSON.stringify(bad));
 });
@@ -114,13 +114,13 @@ test("the card's words follow its switches, while the label for a screen reader 
 });
 
 test("a tap on the latest visit opens that visit; anything else opens the species", () => {
-  assert.equal(highlightRoute(item(), "latest"), "/kestrel/visit?v=v-91");
-  assert.equal(highlightRoute(item({ visitId: null }), "latest"), "/kestrel/wildlife?s=Carolina%20Wren");
-  assert.equal(highlightRoute(item(), "most"), "/kestrel/wildlife?s=Carolina%20Wren");
-  assert.equal(highlightRoute(item(), "least"), "/kestrel/wildlife?s=Carolina%20Wren");
-  assert.equal(speciesRoute("Black-capped Chickadee"), "/kestrel/wildlife?s=Black-capped%20Chickadee");
-  assert.equal(speciesRoute("Steller's Jay & friends"), "/kestrel/wildlife?s=Steller's%20Jay%20%26%20friends", "an & inside a name stays inside the name");
-  assert.equal(visitRoute("a/b c"), "/kestrel/visit?v=a%2Fb%20c");
+  assert.equal(highlightRoute(item(), "latest"), "/watcher/visit?v=v-91");
+  assert.equal(highlightRoute(item({ visitId: null }), "latest"), "/watcher/wildlife?s=Carolina%20Wren");
+  assert.equal(highlightRoute(item(), "most"), "/watcher/wildlife?s=Carolina%20Wren");
+  assert.equal(highlightRoute(item(), "least"), "/watcher/wildlife?s=Carolina%20Wren");
+  assert.equal(speciesRoute("Black-capped Chickadee"), "/watcher/wildlife?s=Black-capped%20Chickadee");
+  assert.equal(speciesRoute("Steller's Jay & friends"), "/watcher/wildlife?s=Steller's%20Jay%20%26%20friends", "an & inside a name stays inside the name");
+  assert.equal(visitRoute("a/b c"), "/watcher/visit?v=a%2Fb%20c");
   assert.equal(new URL(speciesRoute("Steller's Jay & friends"), "http://ha.local").searchParams.get("s"), "Steller's Jay & friends");
 });
 

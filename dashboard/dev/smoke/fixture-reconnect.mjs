@@ -23,25 +23,25 @@ const inspect = (fx) => fx.ev((deep, media) => {
   const mediaStrings = (value) => Object.values(value ?? {}).filter((v) => typeof v === "string" && v.includes(media));
   const seen = (el) => window.__shown(el) && window.__inViewport(el);
   // A live picture downloads its link with fetch() and shows a blob: URL, so its link is the host's `src`; everything else shows the link itself.
-  const linkOf = (img) => { const host = img.getRootNode().host; return host?.localName === "kestrel-live-picture" ? host.getAttribute("src") || host.src || "" : img.currentSrc || img.src; };
+  const linkOf = (img) => { const host = img.getRootNode().host; return host?.localName === "watcher-live-picture" ? host.getAttribute("src") || host.src || "" : img.currentSrc || img.src; };
   const imgs = deep(root, "img").filter((img) => linkOf(img).includes(media) && seen(img)).map((img) => ({ epoch: epochOf(linkOf(img)), ok: img.complete && img.naturalWidth > 0, src: linkOf(img) }));
   const failed = deep(root, ".fallback").filter((el) => seen(el) && /image|picture/i.test((el.getRootNode().host?.localName) ?? "")).length;
-  const rows = deep(root, "kestrel-recording-list").flatMap((list) => (list.rows ?? []).flatMap((row) => mediaStrings(row))).map(epochOf);
-  const players = deep(root, "kestrel-lu-audio-player").flatMap((player) => [player.src, player.original].filter((v) => typeof v === "string" && v.includes(media))).map(epochOf);
+  const rows = deep(root, "watcher-recording-list").flatMap((list) => (list.rows ?? []).flatMap((row) => mediaStrings(row))).map(epochOf);
+  const players = deep(root, "watcher-lu-audio-player").flatMap((player) => [player.src, player.original].filter((v) => typeof v === "string" && v.includes(media))).map(epochOf);
   const videoEls = deep(root, "video");
   const videos = videoEls.map((video) => video.currentSrc || video.src || "").filter((src) => src.includes(media)).map(epochOf);
   // A <video poster> is the visit hero picture: count it with the pictures (loaded = the video element is not in an error state).
   for (const video of videoEls) if (video.poster?.includes(media) && seen(video)) imgs.push({ epoch: epochOf(video.poster), ok: video.error === null, src: video.poster });
-  const livePics = deep(root, "kestrel-live-picture").map((el) => el.getAttribute("src") || el.src || "").filter((src) => src.includes(media)).map(epochOf);
-  const players2 = deep(root, "audio").filter((audio) => audio.getRootNode().host?.localName === "kestrel-lu-audio-player").map((audio) => audio.currentSrc || audio.src || "").filter((src) => src.includes(media)).map(epochOf);
+  const livePics = deep(root, "watcher-live-picture").map((el) => el.getAttribute("src") || el.src || "").filter((src) => src.includes(media)).map(epochOf);
+  const players2 = deep(root, "audio").filter((audio) => audio.getRootNode().host?.localName === "watcher-lu-audio-player").map((audio) => audio.currentSrc || audio.src || "").filter((src) => src.includes(media)).map(epochOf);
   players.push(...players2);
   // The quiet strip ("Reconnecting…", bottom slot) is not an error or blank screen; any other state element is.
-  const states = deep(root, "kestrel-lu-state").filter((el) => window.__shown(el));
+  const states = deep(root, "watcher-lu-state").filter((el) => window.__shown(el));
   const isStrip = (el) => el.getAttribute("slot") === "bottom" || /reconnect/i.test(el.getAttribute("message") ?? "");
   const stateKinds = states.filter((el) => !isStrip(el)).map((el) => el.getAttribute("kind") ?? "");
   const reconnecting = states.some(isStrip) || deep(root, "*").some((el) => window.__shown(el) && [...el.childNodes].some((n) => n.nodeType === 3 && /reconnect/i.test(n.textContent ?? "")));
   const count = (selector) => deep(root, selector).filter((el) => window.__shown(el)).length;
-  return { imgUrls: imgs.map((img) => img.src), rowUrls: deep(root, "kestrel-recording-list").flatMap((list) => (list.rows ?? []).flatMap((row) => mediaStrings(row))), imgs, failed, rows, players, videos, livePics, stateKinds, reconnecting, tiles: count("button.species-tile"), cameras: count("article.camera-tile"), view: root.querySelector("kestrel-lu-view-stack")?.current ?? null };
+  return { imgUrls: imgs.map((img) => img.src), rowUrls: deep(root, "watcher-recording-list").flatMap((list) => (list.rows ?? []).flatMap((row) => mediaStrings(row))), imgs, failed, rows, players, videos, livePics, stateKinds, reconnecting, tiles: count("button.species-tile"), cameras: count("article.camera-tile"), view: root.querySelector("watcher-lu-view-stack")?.current ?? null };
 }, MEDIA_PATH);
 
 const state_show = (fx, state) => state.show?.(fx);
@@ -49,7 +49,7 @@ const state_show = (fx, state) => state.show?.(fx);
 const STATES = [
   {
     id: "wildlife + species sheet",
-    path: "/kestrel/wildlife",
+    path: "/watcher/wildlife",
     async prepare(fx) {
       await fx.poll(async () => (await fx.panel.count("button.species-tile")) > 0, { timeout: 15000 });
       await fx.page.locator('button.species-tile[aria-label^="Northern Cardinal."]').first().click({ timeout: 10000 });
@@ -57,13 +57,13 @@ const STATES = [
       await fx.poll(async () => ((await inspect(fx))?.rows.length ?? 0) > 0, { timeout: 10000 });
     },
   },
-  { id: "seen visit", path: "/kestrel/visit?v=fx-seen-eastern-gray-squirrel-0", async prepare(fx) { await fx.poll(async () => (await inspect(fx))?.imgs.length > 0, { timeout: 15000 }); } },
-  { id: "heard visit", path: "/kestrel/visit?v=fx-heard-blue-jay-0", async prepare(fx) { await fx.poll(async () => (await inspect(fx))?.players.length > 0, { timeout: 15000 }); } },
+  { id: "seen visit", path: "/watcher/visit?v=fx-seen-eastern-gray-squirrel-0", async prepare(fx) { await fx.poll(async () => (await inspect(fx))?.imgs.length > 0, { timeout: 15000 }); } },
+  { id: "heard visit", path: "/watcher/visit?v=fx-heard-blue-jay-0", async prepare(fx) { await fx.poll(async () => (await inspect(fx))?.players.length > 0, { timeout: 15000 }); } },
   {
     id: "live, snapshot-only cameras",
-    path: "/kestrel/live",
+    path: "/watcher/live",
     // The snapshot-only tiles sit below the first screenful: bring them into view (a picture is only fetched once it is near the screen).
-    async show(fx) { await fx.page.evaluate(() => window.__deep(window.__panelRoot(), "kestrel-live-picture")[0]?.scrollIntoView({ block: "center" })); await fx.settle(300); },
+    async show(fx) { await fx.page.evaluate(() => window.__deep(window.__panelRoot(), "watcher-live-picture")[0]?.scrollIntoView({ block: "center" })); await fx.settle(300); },
     async prepare(fx) { await state_show(fx, this); await fx.poll(async () => (await inspect(fx))?.imgs.length > 0, { timeout: 15000 }); },
   },
 ];
@@ -163,10 +163,10 @@ await runSmoke("fixture-reconnect", async (fx) => {
 
   // (v) The panel is RE-CREATED (Home Assistant switched to another panel and back) while the page lives on. First across a restart: links kept in the
   // page's module memory are dead, the new panel must notice and use fresh ones. Then without a restart: it must keep what it has.
-  const SPECIES_ADDRESS = "/kestrel/wildlife?s=Northern%20Cardinal";
+  const SPECIES_ADDRESS = "/watcher/wildlife?s=Northern%20Cardinal";
   const away = () => fx.page.evaluate(() => document.querySelector("ha-panel-custom").navigate("/lovelace/0"));
   const back = (path) => fx.page.evaluate((to) => document.querySelector("ha-panel-custom").navigate(to), path);
-  const panelCount = () => fx.page.evaluate(() => window.__deep(document, "kestrel-panel").length);
+  const panelCount = () => fx.page.evaluate(() => window.__deep(document, "watcher-panel").length);
   // The address already opens the sheet: wait for it and for its rows.
   const sheetFromAddress = async () => { await fx.poll(() => fx.panel.speciesOpen(), { timeout: 15000 }); await fx.poll(async () => ((await inspect(fx))?.rows.length ?? 0) > 0, { timeout: 10000 }); };
   await fx.open(SPECIES_ADDRESS, { epoch: 0 });
@@ -212,7 +212,7 @@ await runSmoke("fixture-reconnect", async (fx) => {
   const panelOld401 = fx.media.old401;
   const unsignedFromPanel = fx.media.log.filter((entry) => entry.epoch === -1);
   await fx.page.evaluate(() => window.__ha.restart({ downMs: 100 })); // make sure there is an older epoch to refuse
-  const [stale, fresh] = await fx.page.evaluate(async (epoch) => [(await fetch(`/api/kestrel/media/live/106?authSig=e${epoch - 1}`)).status, (await fetch(`/api/kestrel/media/live/106?authSig=e${epoch}`)).status], fx.epoch);
+  const [stale, fresh] = await fx.page.evaluate(async (epoch) => [(await fetch(`/api/watcher/media/live/106?authSig=e${epoch - 1}`)).status, (await fetch(`/api/watcher/media/live/106?authSig=e${epoch}`)).status], fx.epoch);
   await fx.check("interceptor: old-epoch link -> 401, current-epoch link -> 200", stale === 401 && fresh === 200, `old ${stale}, new ${fresh}`);
   const unsigned = unsignedFromPanel;
   await fx.check("every media request carried an authSig (no unsigned link)", unsigned.length === 0, unsigned.length ? unsigned.map((entry) => `${entry.path} -> ${entry.status}`).join("; ") : "all signed");

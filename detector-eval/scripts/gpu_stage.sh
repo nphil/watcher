@@ -6,7 +6,7 @@
 #   gpu_stage.sh get <container-path> <local-path>
 #   gpu_stage.sh clean
 set -euo pipefail
-ROOT=/data/home/Kestrel/detector-eval
+ROOT=/data/home/Watcher/detector-eval
 HOST=${GPU_HOST:-unraid}
 C=${GPU_CONTAINER:-de-detector}
 case "${1:-}" in

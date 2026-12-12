@@ -1,8 +1,8 @@
-"""Fixtures that run the real Kestrel integration inside Home Assistant's own test harness.
+"""Fixtures that run the real Watcher integration inside Home Assistant's own test harness.
 
 The older tests in the folder above use stand-ins for Home Assistant and run with
 `python3 -m unittest discover -s tests`. The tests in this folder load the genuine thing, so they
-show whether a new Home Assistant release still accepts what Kestrel registers (devices,
+show whether a new Home Assistant release still accepts what Watcher registers (devices,
 entities, the options form).
 """
 
@@ -22,7 +22,7 @@ try:  # Home Assistant 2026.11 and later
 except ImportError:  # the discontinued harness, still needed for 2026.10
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kestrel.const import CONF_API_KEY, CONF_URL, DOMAIN
+from custom_components.watcher.const import CONF_API_KEY, CONF_URL, DOMAIN
 
 CAMERAS = [
     {"id": "cam1", "name": "Front Yard", "wildlife": True},
@@ -43,15 +43,15 @@ def _custom_integrations(request: pytest.FixtureRequest) -> None:
 def config_entry() -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
-        title="Kestrel",
-        data={CONF_URL: "http://kestrel.test:10443", CONF_API_KEY: "test-key-0123456789"},
-        unique_id="kestrel-test-entry",
+        title="Watcher",
+        data={CONF_URL: "http://watcher.test:10443", CONF_API_KEY: "test-key-0123456789"},
+        unique_id="watcher-test-entry",
     )
 
 
 @pytest.fixture
 def plugin() -> Iterator[None]:
-    """A Kestrel plugin that lists two cameras and never has any events.
+    """A Watcher plugin that lists two cameras and never has any events.
 
     The long poll waits forever (Home Assistant cancels it on unload, as in real life), and the
     BirdNET-Go and Xeno-canto lookups are left out so no test touches the network.
@@ -69,16 +69,16 @@ def plugin() -> Iterator[None]:
         return None
 
     with (
-        patch("custom_components.kestrel.client.KestrelClient.async_get_cameras", get_cameras),
-        patch("custom_components.kestrel.client.KestrelClient.async_request", request),
-        patch("custom_components.kestrel.coordinator.KestrelCoordinator._async_load_species_map", nothing),
+        patch("custom_components.watcher.client.WatcherClient.async_get_cameras", get_cameras),
+        patch("custom_components.watcher.client.WatcherClient.async_request", request),
+        patch("custom_components.watcher.coordinator.WatcherCoordinator._async_load_species_map", nothing),
     ):
         yield
 
 
 @pytest.fixture
-async def setup_kestrel(hass: HomeAssistant, config_entry: MockConfigEntry, plugin: None) -> MockConfigEntry:
-    """Kestrel set up with the frontend calls stubbed (no frontend or web server runs here)."""
+async def setup_watcher(hass: HomeAssistant, config_entry: MockConfigEntry, plugin: None) -> MockConfigEntry:
+    """Watcher set up with the frontend calls stubbed (no frontend or web server runs here)."""
     assert await async_setup_component(hass, "http", {})
     config_entry.add_to_hass(hass)
     with (

@@ -1,6 +1,6 @@
 import type { KeptRecording } from "./types.ts";
 
-/** What `kestrel/recording/keep/get` and `/set` said, whatever it sent: only a real `true` counts, so a strange answer never shows a recording as kept. */
+/** What `watcher/recording/keep/get` and `/set` said, whatever it sent: only a real `true` counts, so a strange answer never shows a recording as kept. */
 export function keptRecording(value: unknown): KeptRecording {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const keepable = raw.keepable === true;

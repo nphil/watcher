@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run any candidate detector from models/<name>/ on a PIL image and get parsed detections back.
 
-    import sys; sys.path.insert(0, "/data/home/Kestrel/detector-eval/scripts")
+    import sys; sys.path.insert(0, "/data/home/Watcher/detector-eval/scripts")
     from run_model import load, detect
     m = load("scrypted_yolov9c_relu_test")            # onnxruntime, CPU by default
     dets = detect(m, Image.open("frame.jpg"), mode="squash", thr=0.05)

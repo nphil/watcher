@@ -1,5 +1,5 @@
 // The words and rules of the People tab, kept apart from the screen so they can be tested. The server (the Scrypted plugin, through the integration's
-// `kestrel/people/*` commands) sends plain objects; every reader here keeps only what is usable and drops the rest, so an older or newer server
+// `watcher/people/*` commands) sends plain objects; every reader here keeps only what is usable and drops the rest, so an older or newer server
 // shows less rather than breaking the tab.
 
 export type PersonAlert = "off" | "known" | "unknown" | "all";
@@ -48,8 +48,8 @@ export const ALERT_OPTIONS: readonly { value: PersonAlert; label: string }[] = [
 /** What each alert choice does, in one line under the camera's row. */
 export const ALERT_ABOUT: Record<PersonAlert, string> = {
   off: "No notification about people.",
-  known: "Notify when someone Kestrel knows is seen.",
-  unknown: "Notify when someone Kestrel doesn't know is seen.",
+  known: "Notify when someone Watcher knows is seen.",
+  unknown: "Notify when someone Watcher doesn't know is seen.",
   all: "Notify for every person.",
 };
 
@@ -165,15 +165,15 @@ const REASON: Record<UnnamedReason, string> = {
   night: "Night-vision picture. Relatives look alike in it.",
   low_quality: "The face was too small or blurry to name.",
   no_face: "No face was visible.",
-  no_match: "Doesn't look like anyone Kestrel knows.",
+  no_match: "Doesn't look like anyone Watcher knows.",
   ambiguous: "Looked like more than one person.",
 };
 
-/** One line under the heading: how sure Kestrel is, or why it didn't name them. */
+/** One line under the heading: how sure Watcher is, or why it didn't name them. */
 export function visitDetail(visit: Pick<PersonVisit, "known" | "reason" | "confidence" | "reviewed">): string {
   if (visit.known) {
     const sure = visit.confidence === null ? "" : `${Math.round(Math.max(0, Math.min(1, visit.confidence)) * 100)}% match`;
-    return visit.reviewed ? "Confirmed by you" : sure || "Named by Kestrel";
+    return visit.reviewed ? "Confirmed by you" : sure || "Named by Watcher";
   }
   return visit.reason ? REASON[visit.reason] : "Not named yet.";
 }

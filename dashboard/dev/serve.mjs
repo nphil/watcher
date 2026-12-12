@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Tiny static server for the Kestrel fixture page (no Home Assistant needed).
-//   node dev/serve.mjs [port]      default 8765, 127.0.0.1 only; open http://127.0.0.1:8765/kestrel/live
+// Tiny static server for the Watcher fixture page (no Home Assistant needed).
+//   node dev/serve.mjs [port]      default 8765, 127.0.0.1 only; open http://127.0.0.1:8765/watcher/live
 //   import { startServer } from "./serve.mjs"; const { url, close } = await startServer({ port: 0 });
 //     options: `localDir` (where `<visit id>.mp4` recordings are looked for), `routes(request, response, url)` (answers first; return true when it did)
 // What it serves:
 //   /dev/**                         files of dashboard/dev (build the harness first: node dev/build.mjs), never cached
-//   /api/kestrel/media/<kind>/<id>  stands in for the integration's signed media route: needs `?authSig=` and refuses any other
+//   /api/watcher/media/<kind>/<id>  stands in for the integration's signed media route: needs `?authSig=` and refuses any other
 //                                   query parameter except width/height (like Home Assistant's signed links), then answers with
 //                                   fixtures/placeholder.svg, fixtures/call.mp3 (audio, audio-original, species_sound: a reference recording) or a clip
 //                                   (clip: fixtures/clip.mp4, 640x360; the visits made to show 4:3 and portrait pictures get clip-4x3.mp4 and clip-3x4.mp4;
@@ -15,7 +15,7 @@
 //                                   `birdnet_spectrogram/<id>` is fixtures/spectrogram.png (514x257, like BirdNET-Go's) after a short wait, as it is drawn when asked.
 //                                   The first word of an id says what goes wrong with it: "blank-" is a recording BirdNET-Go could not draw (204 every time), "err-" a server in
 //                                   between that fails (504 every time), "flaky-" is not ready the first time (204) and drawn after that, "slow-" is drawn only after eight seconds.
-//   anything else without a file extension (/kestrel/live, /lovelace/0 ...)  dev/index.html, the single-page fallback.
+//   anything else without a file extension (/watcher/live, /lovelace/0 ...)  dev/index.html, the single-page fallback.
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
@@ -107,13 +107,13 @@ function spectrogram(request, response, id) {
 
 function handle(request, response, options) {
   const url = new URL(request.url ?? "/", "http://localhost");
-  // A tool that serves its own pages next to the fixture page (tools/kestrel_bench) answers first: `true` means it did.
+  // A tool that serves its own pages next to the fixture page (tools/watcher_bench) answers first: `true` means it did.
   if (options.routes?.(request, response, url)) return;
   if (request.method !== "GET" && request.method !== "HEAD") return deny(response, 405, "GET only");
   let path;
   try { path = decodeURIComponent(url.pathname); } catch { return deny(response, 400, "bad path"); }
 
-  const media = /^\/api\/kestrel\/media\/([^/]+)\/([^/]+)$/.exec(path);
+  const media = /^\/api\/watcher\/media\/([^/]+)\/([^/]+)$/.exec(path);
   if (media) {
     const params = [...url.searchParams.keys()];
     if (!url.searchParams.get("authSig") || params.some((name) => !ALLOWED_PARAMS.has(name))) return deny(response, 401, "Unauthorized");
@@ -157,5 +157,5 @@ export function startServer({ port = 0, localDir, routes } = {}) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { url } = await startServer({ port: Number(process.argv[2] ?? 8765) });
-  console.log(`Kestrel fixture page: ${url}/kestrel/live  (?theme=flat-light|flat-dark|glass-light|glass-dark  ?toolbar=1  ?sidebar=auto|always_hidden  ?kiosk=1)`);
+  console.log(`Watcher fixture page: ${url}/watcher/live  (?theme=flat-light|flat-dark|glass-light|glass-dark  ?toolbar=1  ?sidebar=auto|always_hidden  ?kiosk=1)`);
 }

@@ -1,6 +1,6 @@
 """What a recording shows beside its player: the weather when the bird called, and a picture of its sound.
 
-Runs the real recording_extras.py, birdnet_availability.py, websocket_api.py and media.py with Home Assistant, the Kestrel plugin and
+Runs the real recording_extras.py, birdnet_availability.py, websocket_api.py and media.py with Home Assistant, the Watcher plugin and
 BirdNET-Go faked (see ha_stubs.py):
 
     python3 -m unittest discover -s tests -v
@@ -22,7 +22,7 @@ from ha_stubs import (
     FakeSession,
     FakeWebResponse,
     HomeAssistant,
-    KestrelApiError,
+    WatcherApiError,
     SESSION,
     const_module,
     media_module,
@@ -31,8 +31,8 @@ from ha_stubs import (
 
 import aiohttp  # the stub installed by ha_stubs
 
-extras_module = importlib.import_module("kestrel_pkg.recording_extras")
-availability_module = importlib.import_module("kestrel_pkg.birdnet_availability")
+extras_module = importlib.import_module("watcher_pkg.recording_extras")
+availability_module = importlib.import_module("watcher_pkg.birdnet_availability")
 
 BIRDNET = const_module.BIRDNET_GO_INTERNAL_URL
 DOMAIN = const_module.DOMAIN
@@ -450,7 +450,7 @@ class RecordingsCommandTests(ExtrasTestCase):
             if self.plugin_error is not None:
                 raise self.plugin_error
             if (method, path) != ("POST", "visits/lookup"):
-                raise KestrelApiError("Not found", status=404)
+                raise WatcherApiError("Not found", status=404)
             # like the plugin: an id it has no visit for is left out of the answer
             return {"items": copy.deepcopy({visit_id: self.plugin_visits[visit_id] for visit_id in json["ids"] if visit_id in self.plugin_visits})}
 
@@ -459,7 +459,7 @@ class RecordingsCommandTests(ExtrasTestCase):
 
     async def ask(self, *visit_ids: str) -> object:
         self.connection.results.clear()
-        await websocket_module.ws_recordings(self.hass, self.connection, {"id": 9, "type": "kestrel/recordings", "visit_ids": list(visit_ids)})
+        await websocket_module.ws_recordings(self.hass, self.connection, {"id": 9, "type": "watcher/recordings", "visit_ids": list(visit_ids)})
         return self.connection.results[-1] if self.connection.results else None
 
     async def test_every_id_asked_about_gets_an_entry_with_a_signed_picture_link_where_there_is_one(self) -> None:
@@ -468,7 +468,7 @@ class RecordingsCommandTests(ExtrasTestCase):
             "h1": heard("h1", 97264), "s1": seen("s1", 97264), "plain": {"id": "plain", "kind": "seen", "species": "Red Fox", "grp": "mammal"},
         })
         result = await self.ask("h1", "s1", "plain", "gone", "h1")
-        link = "/api/kestrel/media/birdnet_spectrogram/97264?authSig=FAKE"
+        link = "/api/watcher/media/birdnet_spectrogram/97264?authSig=FAKE"
         self.assertEqual(result, {"items": {
             "h1": {"weather": NIGHT, "spectrogram": link}, "s1": {"weather": NIGHT, "spectrogram": link},
             "plain": {"weather": None, "spectrogram": None}, "gone": {"weather": None, "spectrogram": None},
@@ -487,39 +487,39 @@ class RecordingsCommandTests(ExtrasTestCase):
             self.assertEqual(await self.ask("h1"), {"items": {"h1": {"weather": None, "spectrogram": None}}}, answer)
         self.assertEqual(self.connection.errors, [])
 
-    async def test_the_browser_is_given_kestrels_own_link_and_never_birdnet_gos_address(self) -> None:
+    async def test_the_browser_is_given_watchers_own_link_and_never_birdnet_gos_address(self) -> None:
         self.recorded(97264)
         self.plugin_visits["h1"] = heard("h1", 97264)
         text = json.dumps(await self.ask("h1"))
         self.assertNotIn(BIRDNET, text)
         self.assertNotIn("birdnet-go", text.lower())
-        self.assertIn("/api/kestrel/media/birdnet_spectrogram/97264", text)
+        self.assertIn("/api/watcher/media/birdnet_spectrogram/97264", text)
 
     async def test_a_birdnet_go_that_is_down_just_means_no_weather_but_a_plugin_that_is_down_is_an_error(self) -> None:
         self.plugin_visits["h1"] = heard("h1", 97264)
         self.audio(97264, aiohttp.ClientError("down"))
         self.weather(97264, aiohttp.ClientError("down"))
-        link = "/api/kestrel/media/birdnet_spectrogram/97264?authSig=FAKE"
+        link = "/api/watcher/media/birdnet_spectrogram/97264?authSig=FAKE"
         self.assertEqual(
             await self.ask("h1"), {"items": {"h1": {"weather": None, "spectrogram": link}}},
             "the recording is not known to be missing, so the picture is offered; the proxy says when it is not ready",
         )
 
-        self.plugin_error = KestrelApiError("The Kestrel plugin is not answering", status=502)
+        self.plugin_error = WatcherApiError("The Watcher plugin is not answering", status=502)
         await self.ask("h1")
-        self.assertEqual(self.connection.errors, [("api_error", "The Kestrel plugin is not answering")])
+        self.assertEqual(self.connection.errors, [("api_error", "The Watcher plugin is not answering")])
 
     async def test_a_bug_is_an_error_to_the_panel_not_a_crash(self) -> None:
         self.plugin_visits["h1"] = heard("h1", 97264)
-        with mock.patch.object(extras_module, "async_extras", side_effect=RuntimeError("boom")), self.assertLogs("kestrel_pkg.websocket_api", "ERROR"):
+        with mock.patch.object(extras_module, "async_extras", side_effect=RuntimeError("boom")), self.assertLogs("watcher_pkg.websocket_api", "ERROR"):
             await self.ask("h1")
-        self.assertEqual(self.connection.errors, [("unknown_error", "Kestrel request failed")])
+        self.assertEqual(self.connection.errors, [("unknown_error", "Watcher request failed")])
 
     def test_one_to_twenty_ids_are_accepted_and_nothing_else(self) -> None:
         schema = websocket_module.ws_recordings.ws_schema
 
         def ask(ids: object) -> object:
-            return schema({"id": 1, "type": "kestrel/recordings", "visit_ids": ids})
+            return schema({"id": 1, "type": "watcher/recordings", "visit_ids": ids})
 
         ask(["a"])
         ask([f"v{number}" for number in range(20)])
@@ -527,7 +527,7 @@ class RecordingsCommandTests(ExtrasTestCase):
             with self.assertRaises(vol.Invalid, msg=bad):
                 ask(bad)
         with self.assertRaises(vol.Invalid):
-            schema({"id": 1, "type": "kestrel/recordings"})
+            schema({"id": 1, "type": "watcher/recordings"})
 
 
 # ---- the picture itself ------------------------------------------------------------------------------------------------
@@ -557,7 +557,7 @@ class SpectrogramRouteTests(ExtrasTestCase):
         return types.SimpleNamespace(headers={})
 
     async def get(self, media_id: str = "97264") -> object:
-        return await media_module.KestrelMediaView(self.hass).get(self.request(), "birdnet_spectrogram", media_id)
+        return await media_module.WatcherMediaView(self.hass).get(self.request(), "birdnet_spectrogram", media_id)
 
     async def finish(self) -> None:
         await asyncio.gather(*self.drawing)
@@ -658,7 +658,7 @@ class RecordingRouteTests(ExtrasTestCase):
         return types.SimpleNamespace(headers={}, transport=transport)
 
     async def get(self, kind: str = "birdnet_audio", media_id: str = "12", transport: object = None) -> object:
-        return await media_module.KestrelMediaView(self.hass).get(self.request(transport), kind, media_id)
+        return await media_module.WatcherMediaView(self.hass).get(self.request(transport), kind, media_id)
 
     def assert_try_again(self, response: object, note: object) -> None:
         self.assertEqual((response.status, response.headers, response.text), (503, {"Retry-After": "5"}, "Recording not ready yet"), note)
@@ -673,7 +673,7 @@ class RecordingRouteTests(ExtrasTestCase):
                 self.assert_try_again(await self.get(kind, media_id), (kind, failure))
 
     async def test_a_recording_that_is_not_there_is_still_not_found_and_a_real_failure_is_still_an_error(self) -> None:
-        with self.assertLogs("kestrel_pkg.media", "WARNING"):  # a real failure is worth a line in the log
+        with self.assertLogs("watcher_pkg.media", "WARNING"):  # a real failure is worth a line in the log
             for upstream, answer in ((404, 404), (400, 502), (401, 502), (403, 502), (500, 502)):
                 self.session.route("GET", self.AUDIO, FakeResponse(upstream))
                 self.assertEqual((await self.get()).status, answer, upstream)

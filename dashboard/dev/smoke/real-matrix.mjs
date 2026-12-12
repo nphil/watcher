@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // The user-visible requirements, proven on the REAL Home Assistant in the SHARED browser (the one the user watches).
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/real-matrix.mjs [--bundle local|installed | --bundle-file PATH] [--sizes phone,smart,tablet,desktop,wide]
-//                                                                   [--themes flat-light,glass-dark] [--only GROUP] [--out /tmp/kestrel-matrix]
+//                                                                   [--themes flat-light,glass-dark] [--only GROUP] [--out /tmp/watcher-matrix]
 // 10 cells = 5 sizes x 2 themes. Each cell prints one PASS / FAIL / SKIP line per check; the end prints one table and writes
 // $OUT/results.json. Exits non-zero when a check failed. Timing numbers are PROVISIONAL on a busy host (the load is printed before/after).
 // Run it under `flock /tmp/lucent-ha-browser.lock` (one of our tabs in the shared Chromium at a time) and, being heavy, under
 // /data/home/tmp/normalload/withlock.sh.
 //
-//   --bundle local        (default) the newest file in custom_components/kestrel/frontend is served into the real page by request interception.
+//   --bundle local        (default) the newest file in custom_components/watcher/frontend is served into the real page by request interception.
 //   --bundle-file PATH    that file (e.g. a scratch build from dashboard/build.mjs or /data/home/tmp/kperf/build-variant.mjs) is served the same way,
 //                         so a build can be proven before it is released.
 //   --bundle installed    no interception: the bundle Home Assistant serves (the post-release run).
@@ -34,7 +34,7 @@ const argv = process.argv.slice(2);
 const flag = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : (argv[i + 1] === undefined || argv[i + 1].startsWith("--") ? true : argv[i + 1]); };
 const BASE = String(flag("base", "http://127.0.0.1:8124"));
 const CDP = String(flag("cdp", "http://127.0.0.1:43977"));
-const OUT = String(flag("out", "/tmp/kestrel-matrix"));
+const OUT = String(flag("out", "/tmp/watcher-matrix"));
 const BUNDLE_FILE = flag("bundle-file", null);
 if (BUNDLE_FILE === true) { console.error("--bundle-file PATH"); process.exit(2); }
 if (BUNDLE_FILE && argv.includes("--bundle")) { console.error("use --bundle OR --bundle-file, not both"); process.exit(2); }
@@ -123,7 +123,7 @@ const page = await context.newPage();
 await page.bringToFront();
 const cdp = await context.newCDPSession(page);
 const errors = [];
-// Scrypted's own camera card (a third-party component) logs its own failures: RpcPeer, engine.io, node:events. They are counted, not blamed on Kestrel.
+// Scrypted's own camera card (a third-party component) logs its own failures: RpcPeer, engine.io, node:events. They are counted, not blamed on Watcher.
 const thirdParty = (text) => /RpcPeer|@scrypted|engine\.io|node:[a-z_/]+|scrypted/i.test(text);
 let ignored = 0;
 const record = (text) => { if (thirdParty(text)) ignored += 1; else errors.push(text.slice(0, 220)); };
@@ -133,12 +133,12 @@ const onPageError = (e) => { if (String(e.message) !== "closed") record(`pageerr
 let localFile = null; // "<name> sha256:<12 hex>" of the file served by interception
 let servedHash = null; // sha256 (hex) of the bytes served by interception
 let routed = 0;
-const ROUTE = "**/kestrel-static/kestrel.*.js*";
+const ROUTE = "**/watcher-static/watcher.*.js*";
 if (BUNDLE === "local" || BUNDLE === "file") {
   let file;
   if (BUNDLE === "file") file = resolve(String(BUNDLE_FILE));
   else {
-    const dir = join(root, "custom_components/kestrel/frontend");
+    const dir = join(root, "custom_components/watcher/frontend");
     file = readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => join(dir, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
   }
   const body = readFileSync(file);
@@ -179,8 +179,8 @@ async function clearEmulation() {
 // ---- in-page helpers (injected after every full load) -----------------------------------------------------------------------------
 const inject = () => page.evaluate(() => {
   window.__deep = (r, s, o = []) => { r.querySelectorAll(s).forEach((e) => o.push(e)); r.querySelectorAll("*").forEach((e) => e.shadowRoot && window.__deep(e.shadowRoot, s, o)); return o; };
-  window.__panel = () => window.__deep(document, "kestrel-panel")[0]?.shadowRoot ?? null;
-  window.__shell = () => window.__panel()?.querySelector("kestrel-lu-app-shell") ?? null;
+  window.__panel = () => window.__deep(document, "watcher-panel")[0]?.shadowRoot ?? null;
+  window.__shell = () => window.__panel()?.querySelector("watcher-lu-app-shell") ?? null;
   window.__shown = (el) => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })); };
   window.__scroller = () => {
     const s = window.__shell()?.luScroller;
@@ -190,11 +190,11 @@ const inject = () => page.evaluate(() => {
   };
   window.__max = () => { const el = window.__scroller().element ?? document.scrollingElement; return el.scrollHeight - el.clientHeight; };
   window.__in = (root, tag, sel) => window.__deep(root, tag).flatMap((e) => [...(e.shadowRoot?.querySelectorAll(sel) ?? [])]);
-  window.__nav = () => window.__in(window.__shell().shadowRoot, "kestrel-lu-nav", "a.item");
+  window.__nav = () => window.__in(window.__shell().shadowRoot, "watcher-lu-nav", "a.item");
   window.__nonce = window.__nonce ?? Math.random();
-  // ---- sheets: the parts of a <kestrel-lu-sheet> (the toolkit's native <dialog> engine), where focus is, where the page is ----
+  // ---- sheets: the parts of a <watcher-lu-sheet> (the toolkit's native <dialog> engine), where focus is, where the page is ----
   window.__sheetParts = (layer) => {
-    const s = window.__deep(window.__panel(), `kestrel-lu-sheet[layer="${layer}"]`)[0] ?? null;
+    const s = window.__deep(window.__panel(), `watcher-lu-sheet[layer="${layer}"]`)[0] ?? null;
     const q = (sel) => s?.shadowRoot?.querySelector(sel) ?? null;
     return { s, dialog: q("dialog"), scrim: q(".scrim"), panel: q(".panel"), head: q(".head"), titles: q(".titles"), body: q(".body"), footer: q(".footer"), close: q("button.close"), handle: q(".handle") };
   };
@@ -270,9 +270,9 @@ const gotoTab = async (id) => {
     console.log(`INFO  [${cell.key}] tab "${id}" tap ${attempt} did not switch the view (still "${await currentView()}")`);
   }
 };
-const currentView = () => ev(() => window.__panel()?.querySelector("kestrel-lu-view-stack")?.current ?? null);
+const currentView = () => ev(() => window.__panel()?.querySelector("watcher-lu-view-stack")?.current ?? null);
 const sheetState = (layer) => ev((want) => {
-  const s = window.__deep(window.__panel(), `kestrel-lu-sheet[layer="${want}"]`)[0];
+  const s = window.__deep(window.__panel(), `watcher-lu-sheet[layer="${want}"]`)[0];
   if (!s) return { exists: false, open: false, dialog: false };
   const dlg = window.__deep(s.shadowRoot, "dialog").find((d) => d.open);
   const r = dlg?.getBoundingClientRect();
@@ -331,11 +331,11 @@ async function open(path, c, ready) {
   await sleep(800);
 }
 const countTiles = (sel) => ev((want) => window.__deep(window.__panel(), want).length, sel);
-/** The species grid shows 24 tiles and a "Show more species" button for the rest (kestrel-cameras.ts `_speciesVisible`, reset by every filter change): press it until
+/** The species grid shows 24 tiles and a "Show more species" button for the rest (watcher-cameras.ts `_speciesVisible`, reset by every filter change): press it until
  * everything is on the page, then scroll back to the top. */
 async function expandAllSpecies() {
   for (let more = 0; more < 12; more += 1) {
-    const button = await handle(() => window.__deep(window.__panel(), 'kestrel-lu-button[label="Show more species"]').find((b) => window.__shown(b)) ?? null);
+    const button = await handle(() => window.__deep(window.__panel(), 'watcher-lu-button[label="Show more species"]').find((b) => window.__shown(b)) ?? null);
     if (!button) break;
     await tap(button);
     await sleep(500);
@@ -346,7 +346,7 @@ async function expandAllSpecies() {
 
 const findHeard = () => ev(async () => {
   try {
-    const r = await document.querySelector("home-assistant").hass.callWS({ type: "kestrel/visits", kind: "heard", limit: 30 });
+    const r = await document.querySelector("home-assistant").hass.callWS({ type: "watcher/visits", kind: "heard", limit: 30 });
     const ready = (r.items ?? r).filter((v) => v.audioOriginal && v.audioInfo?.state === "ready");
     const item = ready.find((v) => v.audioInfo?.cleaned) ?? ready[0];
     return item ? { id: item.id, original: item.audioOriginal, cleaned: !!item.audioInfo?.cleaned, species: item.species } : { none: true, count: (r.items ?? r).length };
@@ -354,7 +354,7 @@ const findHeard = () => ev(async () => {
 });
 
 // ---- the sheets ---------------------------------------------------------------------------------------------------------------------
-// Home Assistant's own dialog used to give the three Kestrel sheets Back, Esc, scrim, focus, a focus trap, a scroll lock, safe areas and the theme.
+// Home Assistant's own dialog used to give the three Watcher sheets Back, Esc, scrim, focus, a focus trap, a scroll lock, safe areas and the theme.
 // Now the toolkit's native <dialog> sheet draws them, so every one of those is proven here, on the real page, for each sheet.
 const INSETS = { top: 30, bottom: 34, left: 18, right: 22 };
 const ZERO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -945,7 +945,7 @@ async function runCell(c) {
 
   // ---------------- A: Live ----------------
   await group("live", async () => {
-    await open("/kestrel/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
+    await open("/watcher/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
     heardCandidate = await findHeard();
 
     // 1. Live opens
@@ -959,7 +959,7 @@ async function runCell(c) {
       await sleep(500);
       const b1 = await bar();
       const moved = await ev(() => window.__scroller().top);
-      await verdict("1.pinned", !!b0 && !!b1 && /Kestrel/.test(b0.text) && Math.abs(b1.top - b0.top) <= 1 && moved >= to - 3, `title "${b0?.text}", bar top ${b0?.top} -> ${b1?.top} after scrolling ${Math.round(moved)}/${to} px`);
+      await verdict("1.pinned", !!b0 && !!b1 && /Watcher/.test(b0.text) && Math.abs(b1.top - b0.top) <= 1 && moved >= to - 3, `title "${b0?.text}", bar top ${b0?.top} -> ${b1?.top} after scrolling ${Math.round(moved)}/${to} px`);
       await ev(() => window.__scroller().scrollTo(0));
       await sleep(300);
     }
@@ -974,7 +974,7 @@ async function runCell(c) {
     const tiles = await ev(() => {
       const t = window.__deep(window.__panel(), "article.camera-tile");
       const lefts = new Set(t.filter((e) => window.__shown(e)).map((e) => Math.round(e.getBoundingClientRect().left)));
-      return { count: t.length, columns: lefts.size, live: t.filter((e) => window.__deep(e, "kestrel-live-player").length).length, snap: t.filter((e) => !window.__deep(e, "kestrel-live-player").length).length };
+      return { count: t.length, columns: lefts.size, live: t.filter((e) => window.__deep(e, "watcher-live-player").length).length, snap: t.filter((e) => !window.__deep(e, "watcher-live-player").length).length };
     });
     await verdict("1.tiles", tiles.count >= 1 && tiles.columns >= 1, `${tiles.count} tiles (${tiles.live} live, ${tiles.snap} snapshot-only), ${tiles.columns} column(s)`);
     await sleep(1500);
@@ -1001,8 +1001,8 @@ async function runCell(c) {
         how = `same spot is under ${under} (drawer covers the button, drawer did not close); a tap outside the drawer`;
       }
       const path = await where();
-      await verdict("2.toggle", !!closed && path.startsWith("/kestrel"), `${how} -> drawer ${closed ? "closed" : "still open"}, at ${path}`);
-      if (!path.startsWith("/kestrel")) await open("/kestrel/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
+      await verdict("2.toggle", !!closed && path.startsWith("/watcher"), `${how} -> drawer ${closed ? "closed" : "still open"}, at ${path}`);
+      if (!path.startsWith("/watcher")) await open("/watcher/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
       await sleep(400);
       if (!(await sidebarVisible())) await tap(await menu());
       const reopened = await poll(sidebarVisible, { timeout: 4000 });
@@ -1014,8 +1014,8 @@ async function runCell(c) {
     }
 
     // 3. Live tile -> focused camera
-    const liveTile = () => handle(() => window.__deep(window.__panel(), "article.camera-tile").find((t) => window.__deep(t, "kestrel-live-player").length)?.querySelector("button.camera-focus") ?? null);
-    const snapTile = () => handle(() => window.__deep(window.__panel(), "article.camera-tile").find((t) => !window.__deep(t, "kestrel-live-player").length && window.__deep(t, "kestrel-live-picture").length)?.querySelector("button.camera-focus") ?? null);
+    const liveTile = () => handle(() => window.__deep(window.__panel(), "article.camera-tile").find((t) => window.__deep(t, "watcher-live-player").length)?.querySelector("button.camera-focus") ?? null);
+    const snapTile = () => handle(() => window.__deep(window.__panel(), "article.camera-tile").find((t) => !window.__deep(t, "watcher-live-player").length && window.__deep(t, "watcher-live-picture").length)?.querySelector("button.camera-focus") ?? null);
     const arm = () => ev(() => {
       const tm = (window.__tm = { t0: null, focus: null, pic: null, video: null, kind: null });
       window.addEventListener("pointerdown", () => { tm.t0 = performance.now(); }, { capture: true, once: true });
@@ -1027,7 +1027,7 @@ async function runCell(c) {
         const f = window.__deep(window.__panel(), ".focused-camera")[0];
         if (f && tm.focus === null) tm.focus = now;
         if (f) {
-          const p = window.__deep(f, "kestrel-live-player")[0];
+          const p = window.__deep(f, "watcher-live-player")[0];
           const video = window.__deep(f, "video").find((v) => v.readyState >= 2 && v.videoWidth > 0);
           const poster = p?.shadowRoot?.querySelector("canvas.poster:not([hidden])");
           const img = window.__deep(f, "img").find((i) => i.complete && i.naturalWidth > 0);
@@ -1039,7 +1039,7 @@ async function runCell(c) {
     });
     const focused = () => ev(() => !!window.__deep(window.__panel(), ".focused-camera")[0]);
     const grid = () => ev(() => window.__deep(window.__panel(), "article.camera-tile").filter((t) => window.__shown(t)).length);
-    const allCameras = () => handle(() => window.__deep(window.__panel(), 'kestrel-lu-button[label="All cameras"]').find((b) => window.__shown(b)) ?? null);
+    const allCameras = () => handle(() => window.__deep(window.__panel(), 'watcher-lu-button[label="All cameras"]').find((b) => window.__shown(b)) ?? null);
     if (!(await liveTile())) { for (const id of ["3.focus", "3.picture"]) skip(id, "no camera tile with a live player today"); }
     else {
       await arm();
@@ -1068,24 +1068,24 @@ async function runCell(c) {
 
   // ---------------- B: Wildlife, sheet, theme, keys, scroll memory ----------------
   await group("wildlife", async () => {
-    if (ONLY) await open("/kestrel/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0); // the live group did not run: load the panel
+    if (ONLY) await open("/watcher/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0); // the live group did not run: load the panel
     await gotoTab("wildlife");
     await poll(() => countTiles("button.species-tile"), { timeout: 60000, every: 250 });
     await sleep(1200);
     await expandAllSpecies(); // the grid pages 24 at a time: everything on the page so the filter counts can be compared with the tiles
     const total = await countTiles("button.species-tile");
-    const seen = total ? "" : await ev(() => { const v = window.__deep(window.__panel(), 'div[data-view="wildlife"]')[0]; return ` view shows: ${(v?.innerText ?? window.__panel()?.textContent ?? "").replace(/\s+/g, " ").slice(0, 120) || "(empty)"}; ${window.__deep(window.__panel(), "kestrel-lu-state").map((x) => x.getAttribute("kind") + ":" + (x.getAttribute("heading") ?? "")).join(", ")}`; });
+    const seen = total ? "" : await ev(() => { const v = window.__deep(window.__panel(), 'div[data-view="wildlife"]')[0]; return ` view shows: ${(v?.innerText ?? window.__panel()?.textContent ?? "").replace(/\s+/g, " ").slice(0, 120) || "(empty)"}; ${window.__deep(window.__panel(), "watcher-lu-state").map((x) => x.getAttribute("kind") + ":" + (x.getAttribute("heading") ?? "")).join(", ")}`; });
     await verdict("4.tiles", total >= 1, `${total} species tiles${seen}`);
     await shot("wildlife");
 
     const counts = await ev(() => {
-      const seg = window.__deep(window.__panel(), "kestrel-lu-segmented")[0];
+      const seg = window.__deep(window.__panel(), "watcher-lu-segmented")[0];
       if (!seg) return null;
       return [...seg.shadowRoot.querySelectorAll("button.segment")].map((b) => ({ name: b.querySelector(".name")?.textContent.trim(), count: Number(b.querySelector(".meta")?.textContent.replace(/\D/g, "")), checked: b.getAttribute("aria-checked") === "true" }));
     });
     const byName = Object.fromEntries((counts ?? []).map((s) => [s.name, s.count]));
     await verdict("4.filter", !!counts && ["All", "On camera", "Heard"].every((n) => Number.isFinite(byName[n])) && byName.All === total, counts ? `All ${byName.All}, On camera ${byName["On camera"]}, Heard ${byName.Heard}; ${total} tiles shown` : "no filter control");
-    const segment = (name) => handle((want) => [...window.__deep(window.__panel(), "kestrel-lu-segmented")[0].shadowRoot.querySelectorAll("button.segment")].find((b) => b.querySelector(".name")?.textContent.trim() === want) ?? null, name);
+    const segment = (name) => handle((want) => [...window.__deep(window.__panel(), "watcher-lu-segmented")[0].shadowRoot.querySelectorAll("button.segment")].find((b) => b.querySelector(".name")?.textContent.trim() === want) ?? null, name);
     const steps = [];
     let cycleOk = !!counts;
     for (const name of ["Heard", "On camera", "All"]) {
@@ -1102,7 +1102,7 @@ async function runCell(c) {
     await verdict("4.cycle", cycleOk, steps.join("; "));
     const badges = await ev(() => window.__deep(window.__panel(), "button.species-tile").map((t) => ({
       label: t.getAttribute("aria-label") ?? "",
-      icons: [...new Set(window.__deep(t, 'kestrel-lu-chip[kind="evidence"]').map((chip) => chip.getAttribute("icon")))],
+      icons: [...new Set(window.__deep(t, 'watcher-lu-chip[kind="evidence"]').map((chip) => chip.getAttribute("icon")))],
     })));
     const bad = badges.filter((b) => !b.icons.length || b.icons.some((i) => i !== "mdi:video" && i !== "mdi:waveform") || (/ \d+ videos?\b/.test(b.label) && !b.icons.includes("mdi:video")) || (/ \d+ recordings?\b/.test(b.label) && !b.icons.includes("mdi:waveform")));
     const withVideo = badges.filter((b) => b.icons.includes("mdi:video")).length;
@@ -1117,26 +1117,26 @@ async function runCell(c) {
       await tap(await speciesTile(heardLabel));
       return sheetUp("species", 8000);
     };
-    const rowsReady = () => poll(() => ev(() => { const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]; return s ? window.__in(s, "kestrel-recording-list", "button.play:not([disabled])").length : 0; }), { timeout: 25000, every: 250 });
+    const rowsReady = () => poll(() => ev(() => { const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]; return s ? window.__in(s, "watcher-recording-list", "button.play:not([disabled])").length : 0; }), { timeout: 25000, every: 250 });
     const sheet = await openSheet();
     const url = await where();
     await verdict("5.open", !!sheet && /[?&]s=/.test(url), `${heardLabel}: lu-sheet open=${sheet?.open}, HA dialog shown=${sheet?.dialog}, ${url}`);
     await rowsReady();
     await sleep(800);
     await shot("species");
-    const heads = await ev(() => { const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]; return window.__deep(s, "kestrel-lu-section").map((x) => ({ heading: x.heading, shown: window.__shown(x) })); });
+    const heads = await ev(() => { const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]; return window.__deep(s, "watcher-lu-section").map((x) => ({ heading: x.heading, shown: window.__shown(x) })); });
     await verdict("5.sections", heads.some((h) => h.heading === "On camera" && h.shown) && heads.some((h) => h.heading === "Heard" && h.shown), `sections: ${heads.map((h) => h.heading).join(" / ") || "none"}`);
 
     // 9. theme switch is live, sheet stays open
     const other = c.theme.name === "Neumorphism" ? THEMES["glass-dark"] : THEMES["flat-light"];
     const paint = () => ev(() => {
       const bar = window.__deep(window.__shell().shadowRoot, ".bar")[0];
-      const text = window.__deep(window.__panel(), "kestrel-species-sheet")[0];
+      const text = window.__deep(window.__panel(), "watcher-species-sheet")[0];
       const target = text ? (window.__deep(text.shadowRoot, ".total strong")[0] ?? window.__deep(text.shadowRoot, "h3")[0]) : null;
       // The bar itself may be transparent: take the first surface behind it that paints a colour or an image.
       const surface = (el) => { for (let n = el; n; n = n.parentElement ?? n.getRootNode()?.host ?? null) { const cs = getComputedStyle(n); if (!/^rgba\(.*, 0\)$|^transparent$/.test(cs.backgroundColor) || cs.backgroundImage !== "none") return `${cs.backgroundColor} ${cs.backgroundImage === "none" ? "" : cs.backgroundImage.slice(0, 60)}`.trim(); } return "none"; };
       const t = target ? getComputedStyle(target) : null;
-      return { bar: `${surface(bar)} / ink ${getComputedStyle(bar).color}`, text: t?.color ?? null, nonce: window.__nonce, open: window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]?.hasAttribute("open") };
+      return { bar: `${surface(bar)} / ink ${getComputedStyle(bar).color}`, text: t?.color ?? null, nonce: window.__nonce, open: window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]?.hasAttribute("open") };
     });
     await keepTheme();
     const p0 = await paint();
@@ -1152,7 +1152,7 @@ async function runCell(c) {
     const ready = await rowsReady();
     if (!ready) { skip("5.play", "the Heard section has no playable row"); skip("5.pause", "the Heard section has no playable row"); }
     else {
-      const play = () => handle(() => { const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]; return window.__in(s, "kestrel-recording-list", "button.play:not([disabled])")[0] ?? null; });
+      const play = () => handle(() => { const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]; return window.__in(s, "watcher-recording-list", "button.play:not([disabled])")[0] ?? null; });
       const state = () => ev(() => window.__deep(document, "audio").map((a) => ({ paused: a.paused, t: a.currentTime, ready: a.readyState, net: a.networkState, err: a.error?.code ?? null, src: a.currentSrc.split("?")[0].slice(-40) })));
       await tap(await play());
       await sleep(1500);
@@ -1170,7 +1170,7 @@ async function runCell(c) {
     const closed = await sheetGone("species");
     const afterBack = await where();
     const listStill = (await countTiles("button.species-tile")) > 0 && (await currentView()) === "wildlife";
-    await verdict("5.back", !!closed && afterBack === "/kestrel/wildlife" && listStill, `sheet ${closed ? "closed" : "STILL OPEN"}, ${afterBack}, list ${listStill ? "still there" : "GONE"}`);
+    await verdict("5.back", !!closed && afterBack === "/watcher/wildlife" && listStill, `sheet ${closed ? "closed" : "STILL OPEN"}, ${afterBack}, list ${listStill ? "still there" : "GONE"}`);
     if (!closed) { await page.keyboard.press("Escape"); await sheetGone("species", 3000); }
 
     // Escape
@@ -1179,7 +1179,7 @@ async function runCell(c) {
     await page.keyboard.press("Escape");
     const escClosed = await sheetGone("species");
     const escUrl = await where();
-    await verdict("5.escape", !!escClosed && escUrl === "/kestrel/wildlife", `sheet ${escClosed ? "closed" : "STILL OPEN"}, ${escUrl}`);
+    await verdict("5.escape", !!escClosed && escUrl === "/watcher/wildlife", `sheet ${escClosed ? "closed" : "STILL OPEN"}, ${escUrl}`);
     if (!escClosed) { await back(); await sheetGone("species", 3000); }
 
     // Scrim
@@ -1188,7 +1188,7 @@ async function runCell(c) {
     if (!reopened) skip("5.scrim", "the sheet did not reopen");
     else {
       const geo = await ev(() => {
-        const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0];
+        const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0];
         const d = s.shadowRoot.querySelector(".panel") ?? window.__deep(s.shadowRoot, "dialog").find((x) => x.open); // the native dialog covers the whole screen: the PANEL is the sheet
         const r = d.getBoundingClientRect();
         return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: innerWidth, h: innerHeight };
@@ -1264,7 +1264,7 @@ async function runCell(c) {
     if (c.size.touch) { const why = `touch size ${c.size.w}x${c.size.h}: the shortcuts are for a keyboard`; skip("10.keys", why); for (const id of SHEET_IDS["12"]) skip(id, `${why}; the help sheet's button is shown only for a mouse and keyboard`); return; }
     // The digit shortcuts listen only when matchMedia says "hover: hover and pointer: fine". Tell THIS page so (a fresh load, before
     // the first key press, because the nav keeps the first answer); nothing else in the matrix runs with this shim.
-    await open("/kestrel/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
+    await open("/watcher/live", c, () => window.__deep(window.__panel(), "article.camera-tile").length > 0);
     await ev(() => {
       const original = window.matchMedia.bind(window);
       window.matchMedia = (query) => {
@@ -1274,20 +1274,20 @@ async function runCell(c) {
       };
     });
     await page.keyboard.press("2");
-    const toWild = await poll(async () => (await currentView()) === "wildlife" && (await where()).startsWith("/kestrel/wildlife"), { timeout: 4000 });
+    const toWild = await poll(async () => (await currentView()) === "wildlife" && (await where()).startsWith("/watcher/wildlife"), { timeout: 4000 });
     await page.keyboard.press("1");
-    const toLive = await poll(async () => (await currentView()) === "live" && (await where()).startsWith("/kestrel/live"), { timeout: 4000 });
+    const toLive = await poll(async () => (await currentView()) === "live" && (await where()).startsWith("/watcher/live"), { timeout: 4000 });
     await sleep(600);
-    // Kestrel's shortcut sheet opens from the keyboard button in the bar (there is no '?' handler any more; Home Assistant owns '?').
+    // Watcher's shortcut sheet opens from the keyboard button in the bar (there is no '?' handler any more; Home Assistant owns '?').
     // That button is shown by CSS only for "hover: hover and pointer: fine", which this Chromium never matches: show it for this page.
     await ev(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync(".shortcuts { display: inline-flex !important; }"); const root = window.__panel(); root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]; });
     await sleep(300);
-    const button = await handle(() => window.__deep(window.__shell().shadowRoot, "kestrel-lu-button.shortcuts").concat(window.__deep(window.__panel(), "kestrel-lu-button.shortcuts")).find((b) => window.__shown(b)) ?? null);
+    const button = await handle(() => window.__deep(window.__shell().shadowRoot, "watcher-lu-button.shortcuts").concat(window.__deep(window.__panel(), "watcher-lu-button.shortcuts")).find((b) => window.__shown(b)) ?? null);
     let help = null, rows = [], helpGone = false;
     if (button) {
       await tap(button);
       help = await sheetUp("help", 8000);
-      rows = help ? await ev(() => window.__deep(window.__deep(window.__panel(), "kestrel-lu-sheet[layer=help]")[0], "kbd").map((k) => k.textContent.trim())) : [];
+      rows = help ? await ev(() => window.__deep(window.__deep(window.__panel(), "watcher-lu-sheet[layer=help]")[0], "kbd").map((k) => k.textContent.trim())) : [];
       await sleep(600);
       await page.keyboard.press("Escape");
       helpGone = !!(await sheetGone("help", 4000));
@@ -1299,14 +1299,14 @@ async function runCell(c) {
     else {
       // The help sheet in depth (opened by the keyboard button, as above): Back, Esc, scrim, focus, Tab trap, focus back on the button, scroll lock,
       // safe areas, geometry, theme. (The swipe is a finger gesture: skipped on these mouse sizes.)
-      const shortcutButton = () => handle(() => window.__deep(window.__shell().shadowRoot, "kestrel-lu-button.shortcuts").concat(window.__deep(window.__panel(), "kestrel-lu-button.shortcuts")).find((b) => window.__shown(b)) ?? null);
+      const shortcutButton = () => handle(() => window.__deep(window.__shell().shadowRoot, "watcher-lu-button.shortcuts").concat(window.__deep(window.__panel(), "watcher-lu-button.shortcuts")).find((b) => window.__shown(b)) ?? null);
       await proveSheet({ prefix: "12", layer: "help", extras: ["back", "escape", "scrim"], opener: shortcutButton });
     }
   }, ["10.keys", ...SHEET_IDS["12"]]);
 
   // ---------------- D: sighting page and Back ----------------
   await group("visit", async () => {
-    await open("/kestrel/wildlife", c, () => window.__deep(window.__panel(), "button.species-tile").length > 0);
+    await open("/watcher/wildlife", c, () => window.__deep(window.__panel(), "button.species-tile").length > 0);
     await sleep(1200);
     const max = await ev(() => window.__max());
     const want = max >= 150 ? Math.min(Math.floor(max), 300) : 0;
@@ -1325,20 +1325,20 @@ async function runCell(c) {
     const label = (await tileLabel(tileH)).split(".")[0];
     await tap(tileH);
     await sheetUp("species", 8000);
-    await poll(() => ev(() => { const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]; return window.__in(s, "kestrel-recording-list", "button.open").length + window.__in(s, "kestrel-lu-media-rail", ".item").length; }), { timeout: 25000, every: 250 });
+    await poll(() => ev(() => { const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]; return window.__in(s, "watcher-recording-list", "button.open").length + window.__in(s, "watcher-lu-media-rail", ".item").length; }), { timeout: 25000, every: 250 });
     await sleep(600);
     const sheetUrl = await where();
-    const rowH = await handle(() => { const s = window.__deep(window.__panel(), "kestrel-lu-sheet[layer=species]")[0]; return window.__in(s, "kestrel-recording-list", "button.open")[0] ?? window.__in(s, "kestrel-lu-media-rail", ".item")[0] ?? null; });
+    const rowH = await handle(() => { const s = window.__deep(window.__panel(), "watcher-lu-sheet[layer=species]")[0]; return window.__in(s, "watcher-recording-list", "button.open")[0] ?? window.__in(s, "watcher-lu-media-rail", ".item")[0] ?? null; });
     if (!rowH) { for (const id of ["7.visit", "7.picker", "7.backpicker", "7.backsheet", "7.backlist"]) skip(id, `${label} has no recording row or clip to open`); return; }
     await tap(rowH);
-    const onVisit = await poll(async () => (await where()).startsWith("/kestrel/visit") && (await currentView()) === "visit", { timeout: 10000 });
-    await poll(() => ev(() => window.__deep(window.__panel(), 'kestrel-lu-button[label="Wrong?"]').some((b) => window.__shown(b))), { timeout: 25000, every: 250 });
+    const onVisit = await poll(async () => (await where()).startsWith("/watcher/visit") && (await currentView()) === "visit", { timeout: 10000 });
+    await poll(() => ev(() => window.__deep(window.__panel(), 'watcher-lu-button[label="Wrong?"]').some((b) => window.__shown(b))), { timeout: 25000, every: 250 });
     await sleep(1000);
     const page1 = await ev(() => {
       const sh = window.__shell();
       const back = window.__deep(sh.shadowRoot, "button.back").find((b) => window.__shown(b));
       const tabs = window.__nav().filter((a) => window.__shown(a)).length;
-      const right = window.__deep(window.__panel(), "kestrel-lu-button").find((b) => /That.s right|Confirmed/.test(b.getAttribute("label") ?? "") && window.__shown(b));
+      const right = window.__deep(window.__panel(), "watcher-lu-button").find((b) => /That.s right|Confirmed/.test(b.getAttribute("label") ?? "") && window.__shown(b));
       const r = right?.getBoundingClientRect();
       return { back: !!back, tabs, right: !!right, inView: !!r && r.top >= 0 && r.bottom <= innerHeight, bottom: r ? Math.round(r.bottom) : null, h: innerHeight, heading: sh.getAttribute("heading") };
     });
@@ -1346,7 +1346,7 @@ async function runCell(c) {
     await verdict("7.visit", visitOk, `${label}: ${await where()}; back arrow ${page1.back}, tabs shown ${page1.tabs}, "That's right" ${page1.right ? `bottom ${page1.bottom}/${page1.h}` : "missing"}${cell.size.w > 500 ? " (in-view only required on the phone)" : ` in view ${page1.inView}`}`);
     await shot("visit");
     const visitUrl = await where();
-    const wrong = () => handle(() => window.__deep(window.__panel(), 'kestrel-lu-button[label="Wrong?"]').find((b) => window.__shown(b)) ?? null);
+    const wrong = () => handle(() => window.__deep(window.__panel(), 'watcher-lu-button[label="Wrong?"]').find((b) => window.__shown(b)) ?? null);
     if (!(await wrong())) { skip("7.picker", "no 'Wrong?' button on this page"); for (const id of SHEET_IDS["7"]) skip(id, "no 'Wrong?' button on this page"); }
     else {
       await tap(await wrong());
@@ -1374,24 +1374,24 @@ async function runCell(c) {
     const after = await ev(() => window.__scroller().top);
     const finalUrl = await where();
     if (want === 0) {
-      await verdict("7.backlist", !!shut && finalUrl === "/kestrel/wildlife", `sheet ${shut ? "closed" : "STILL OPEN"}, ${finalUrl}; scroll check skipped: the list scrolls only ${Math.round(max)} px at this size`);
+      await verdict("7.backlist", !!shut && finalUrl === "/watcher/wildlife", `sheet ${shut ? "closed" : "STILL OPEN"}, ${finalUrl}; scroll check skipped: the list scrolls only ${Math.round(max)} px at this size`);
     } else {
-      await verdict("7.backlist", !!shut && finalUrl === "/kestrel/wildlife" && Math.abs(after - before) <= 3, `sheet ${shut ? "closed" : "STILL OPEN"}, ${finalUrl}, scroll ${Math.round(before)} -> ${Math.round(after)}`);
+      await verdict("7.backlist", !!shut && finalUrl === "/watcher/wildlife" && Math.abs(after - before) <= 3, `sheet ${shut ? "closed" : "STILL OPEN"}, ${finalUrl}, scroll ${Math.round(before)} -> ${Math.round(after)}`);
     }
   }, ["7.visit", "7.picker", "7.backpicker", "7.backsheet", "7.backlist", ...SHEET_IDS["7"]]);
 
   // ---------------- E: heard visit with a cleaned preview ----------------
   await group("preview", async () => {
-    if (!heardCandidate) { await open("/kestrel/live", c); heardCandidate = await findHeard(); }
+    if (!heardCandidate) { await open("/watcher/live", c); heardCandidate = await findHeard(); }
     if (!heardCandidate || heardCandidate.error || heardCandidate.none) {
-      const why = heardCandidate?.error ? `kestrel/visits failed: ${heardCandidate.error}` : `none of the ${heardCandidate?.count ?? "?"} latest heard visits has audioOriginal with audioInfo.state ready`;
+      const why = heardCandidate?.error ? `watcher/visits failed: ${heardCandidate.error}` : `none of the ${heardCandidate?.count ?? "?"} latest heard visits has audioOriginal with audioInfo.state ready`;
       for (const id of ["6.player", "6.switch", "6.cleaned"]) skip(id, why);
       return;
     }
-    await open(`/kestrel/visit?v=${encodeURIComponent(heardCandidate.id)}`, c, () => window.__deep(window.__panel(), "kestrel-lu-audio-player").length > 0);
+    await open(`/watcher/visit?v=${encodeURIComponent(heardCandidate.id)}`, c, () => window.__deep(window.__panel(), "watcher-lu-audio-player").length > 0);
     await sleep(1200);
     const info = () => ev(() => {
-      const p = window.__deep(window.__panel(), "kestrel-lu-audio-player")[0];
+      const p = window.__deep(window.__panel(), "watcher-lu-audio-player")[0];
       if (!p) return null;
       const audio = p.shadowRoot.querySelector("audio");
       const toggle = [...p.shadowRoot.querySelectorAll("button.toggle")].find((b) => /Original/.test(b.textContent));
@@ -1402,10 +1402,10 @@ async function runCell(c) {
     await verdict("6.player", !!i0 && i0.toggle && i0.src !== "", `${heardCandidate.species}: recording player ${i0 ? "there" : "MISSING"}, Original toggle ${i0?.toggle ? "there" : "MISSING"}`);
     const path = (u) => { try { return new URL(u, location.href).pathname; } catch { return u; } };
     const origPath = new URL(heardCandidate.original, BASE).pathname;
-    const togglePress = () => handle(() => { const p = window.__deep(window.__panel(), "kestrel-lu-audio-player")[0]; return [...p.shadowRoot.querySelectorAll("button.toggle")].find((b) => /Original/.test(b.textContent)) ?? null; });
+    const togglePress = () => handle(() => { const p = window.__deep(window.__panel(), "watcher-lu-audio-player")[0]; return [...p.shadowRoot.querySelectorAll("button.toggle")].find((b) => /Original/.test(b.textContent)) ?? null; });
     if (!i0?.toggle) skip("6.switch", "no Original toggle");
     else {
-      const hit = await ev(() => { const p = window.__deep(window.__panel(), "kestrel-lu-audio-player")[0]; const b = [...p.shadowRoot.querySelectorAll("button.toggle")].find((x) => /Original/.test(x.textContent)); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; let el = document.elementFromPoint(x, y); while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; } return `${el?.localName}${el?.className ? "." + el.className : ""} at (${Math.round(x)},${Math.round(y)}) of ${innerWidth}x${innerHeight}; toggle is ${el === b ? "the element hit" : "NOT the element hit"}`; });
+      const hit = await ev(() => { const p = window.__deep(window.__panel(), "watcher-lu-audio-player")[0]; const b = [...p.shadowRoot.querySelectorAll("button.toggle")].find((x) => /Original/.test(x.textContent)); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; let el = document.elementFromPoint(x, y); while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; } return `${el?.localName}${el?.className ? "." + el.className : ""} at (${Math.round(x)},${Math.round(y)}) of ${innerWidth}x${innerHeight}; toggle is ${el === b ? "the element hit" : "NOT the element hit"}`; });
       await tap(await togglePress());
       const switched = async () => { const x = await info(); return x && x.pressed === "true" && new URL(x.src, BASE).pathname !== new URL(i0.src, BASE).pathname ? x : null; };
       let on = await poll(switched, { timeout: 4000 });
@@ -1447,7 +1447,7 @@ try {
       fails.push({ cell: c.key, id: "cell", detail: String(error?.stack ?? error).split("\n").slice(0, 2).join(" / ") });
     } finally { await clearEmulation(); }
     if (page.isClosed()) { console.log(`ABORT  the shared browser's page went away during ${c.key}; the remaining cells were not run`); break; }
-    if (!loaded.length) loaded = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("kestrel-static")).map((n) => n.replace(location.origin, ""))).catch(() => []);
+    if (!loaded.length) loaded = await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("watcher-static")).map((n) => n.replace(location.origin, ""))).catch(() => []);
   }
 
   // ---- table ----

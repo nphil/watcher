@@ -2,14 +2,14 @@
 // "Review camera alerts" (AI check-up): per-camera alert numbers, then the card queue by keyboard, tap and swipe, Change species, Undo, a save that
 // fails (the card must stay), a visit with no picture, the skipped and the empty queue.
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-alert-review.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-alerts (OUT=... changes it). The visits come from dev/harness.ts (fx-alert-*).
-process.env.OUT ??= "/tmp/kestrel-alerts";
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-alerts (OUT=... changes it). The visits come from dev/harness.ts (fx-alert-*).
+process.env.OUT ??= "/tmp/watcher-alerts";
 const { runSmoke } = await import("./lib/fixture.mjs");
 
 /** What the review card shows right now. */
 const readCard = (deep) => {
   const root = window.__panelRoot();
-  const card = deep(root, "kestrel-alert-review").find((el) => window.__shown(el));
+  const card = deep(root, "watcher-alert-review").find((el) => window.__shown(el));
   if (!card) return null;
   const inside = card.shadowRoot;
   const text = (node) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -17,9 +17,9 @@ const readCard = (deep) => {
   return {
     who: text(inside.querySelector(".who strong")),
     where: text(inside.querySelector(".who span")),
-    buttons: [...inside.querySelectorAll("kestrel-lu-button")].map(label),
-    chips: [...inside.querySelectorAll("kestrel-lu-chip")].map(label),
-    state: (() => { const st = inside.querySelector("kestrel-lu-state"); return st ? `${st.heading ?? st.getAttribute("heading") ?? ""} ${st.message ?? st.getAttribute("message") ?? ""} ${text(st)}`.replace(/\s+/g, " ").trim() : ""; })(),
+    buttons: [...inside.querySelectorAll("watcher-lu-button")].map(label),
+    chips: [...inside.querySelectorAll("watcher-lu-chip")].map(label),
+    state: (() => { const st = inside.querySelector("watcher-lu-state"); return st ? `${st.heading ?? st.getAttribute("heading") ?? ""} ${st.message ?? st.getAttribute("message") ?? ""} ${text(st)}`.replace(/\s+/g, " ").trim() : ""; })(),
     overflow: document.documentElement.scrollWidth - innerWidth,
   };
 };
@@ -33,10 +33,10 @@ await runSmoke("fixture-alert-review", async (fx) => {
   const card = () => fx.ev(readCard);
   const waitWho = (who) => fx.poll(async () => { const c = await card(); return c && c.who === who ? c : null; }, { timeout: 6000 });
   const press = (name) => page.getByRole("button", { name }).first().click({ timeout: 5000 });
-  const toast = () => fx.ev((deep) => deep(document, "kestrel-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
+  const toast = () => fx.ev((deep) => deep(document, "watcher-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
   const openReview = async (query = "") => {
-    await fx.open(`/kestrel/insights${query}`);
-    await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "kestrel-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
+    await fx.open(`/watcher/insights${query}`);
+    await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "watcher-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
   };
 
   // ---- (1) the per-camera numbers --------------------------------------------------------------------------------------------------------
@@ -81,8 +81,8 @@ await runSmoke("fixture-alert-review", async (fx) => {
   await fx.check("(2) → on an unidentified animal answers 'Animal, species unknown' and moves on", !!c && c.where.startsWith("Front Door"), c?.where);
 
   // Swipe left = Not an animal (pointer drag on the picture).
-  const box = await page.locator("kestrel-alert-review .picture").first().boundingBox().catch(() => null);
-  const area = box ?? (await fx.ev((deep) => { const r = deep(window.__panelRoot(), "kestrel-alert-review")[0].shadowRoot.querySelector(".picture").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+  const box = await page.locator("watcher-alert-review .picture").first().boundingBox().catch(() => null);
+  const area = box ?? (await fx.ev((deep) => { const r = deep(window.__panelRoot(), "watcher-alert-review")[0].shadowRoot.querySelector(".picture").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
   await page.mouse.down();
   await page.mouse.move(area.x + area.width / 2 - 60, area.y + area.height / 2, { steps: 4 });

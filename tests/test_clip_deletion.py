@@ -11,7 +11,7 @@ import types
 import unittest
 
 import voluptuous as vol
-from ha_stubs import HomeAssistant, KestrelApiError, const_module, new_coordinator, websocket_module
+from ha_stubs import HomeAssistant, WatcherApiError, const_module, new_coordinator, websocket_module
 
 DOMAIN = const_module.DOMAIN
 STORAGE = {
@@ -48,7 +48,7 @@ class ClipStorageTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_numbers_come_from_the_plugin_and_an_admin_is_told_they_may_delete(self) -> None:
         hass, coordinator = running([dict(STORAGE)])
         connection = FakeConnection(admin=True)
-        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "kestrel/clips/storage"})
+        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "watcher/clips/storage"})
         self.assertEqual(coordinator.client.requests, [("GET", "clips/storage")])
         self.assertEqual(connection.errors, [])
         self.assertEqual(connection.results, [(1, {**STORAGE, "canDelete": True})])
@@ -56,7 +56,7 @@ class ClipStorageTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_age_limit_is_forwarded_so_the_numbers_say_what_deleting_would_remove(self) -> None:
         hass, coordinator = running([{"count": 48, "bytes": 210_000_000, "oldestAt": 1_772_000_000_000}])
         connection = FakeConnection()
-        message = {"id": 2, "type": "kestrel/clips/storage", "older_than": 1_760_000_000_000}
+        message = {"id": 2, "type": "watcher/clips/storage", "older_than": 1_760_000_000_000}
         websocket_module.ws_clips_storage.ws_schema(message)
         await websocket_module.ws_clips_storage(hass, connection, message)
         self.assertEqual(coordinator.client.calls, [{"olderThan": 1_760_000_000_000}])
@@ -66,30 +66,30 @@ class ClipStorageTests(unittest.IsolatedAsyncioTestCase):
         for bad in (0, -1, True):
             hass, coordinator = running([])
             connection = FakeConnection()
-            await websocket_module.ws_clips_storage(hass, connection, {"id": 2, "type": "kestrel/clips/storage", "older_than": bad})
+            await websocket_module.ws_clips_storage(hass, connection, {"id": 2, "type": "watcher/clips/storage", "older_than": bad})
             self.assertEqual([code for _, code, _ in connection.errors], ["invalid_format"])
             self.assertEqual(coordinator.client.requests, [])
 
     async def test_anyone_may_look_but_a_non_admin_is_told_they_may_not_delete(self) -> None:
         hass, _ = running([dict(STORAGE)])
         connection = FakeConnection(admin=False)
-        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "kestrel/clips/storage"})
+        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "watcher/clips/storage"})
         self.assertEqual(connection.results[0][1]["canDelete"], False)
         self.assertEqual(connection.results[0][1]["count"], 312)
 
     async def test_a_plugin_error_is_passed_on(self) -> None:
-        hass, _ = running([KestrelApiError("Kestrel plugin unreachable")])
+        hass, _ = running([WatcherApiError("Watcher plugin unreachable")])
         connection = FakeConnection()
-        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "kestrel/clips/storage"})
+        await websocket_module.ws_clips_storage(hass, connection, {"id": 1, "type": "watcher/clips/storage"})
         self.assertEqual(connection.results, [])
-        self.assertEqual([message for _, _, message in connection.errors], ["Kestrel plugin unreachable"])
+        self.assertEqual([message for _, _, message in connection.errors], ["Watcher plugin unreachable"])
 
 
 class ClipDeleteTests(unittest.IsolatedAsyncioTestCase):
     async def delete(self, script: list, *, admin: bool = True, **extra: object) -> tuple:
         hass, coordinator = running(script)
         connection = FakeConnection(admin=admin)
-        message = {"id": 3, "type": "kestrel/clips/delete", **extra}
+        message = {"id": 3, "type": "watcher/clips/delete", **extra}
         websocket_module.ws_clips_delete.ws_schema(message)
         await websocket_module.ws_clips_delete(hass, connection, message)
         return connection, coordinator.client
@@ -141,15 +141,15 @@ class ClipDeleteTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(client.requests, [])
 
     async def test_a_plugin_error_is_an_error_not_a_pretend_success(self) -> None:
-        connection, _ = await self.delete([KestrelApiError("Kestrel plugin unreachable")], reason="notAnimal")
+        connection, _ = await self.delete([WatcherApiError("Watcher plugin unreachable")], reason="notAnimal")
         self.assertEqual(connection.results, [])
-        self.assertEqual([message for _, _, message in connection.errors], ["Kestrel plugin unreachable"])
+        self.assertEqual([message for _, _, message in connection.errors], ["Watcher plugin unreachable"])
 
     def test_the_schema_rejects_values_of_the_wrong_kind(self) -> None:
         schema = websocket_module.ws_clips_delete.ws_schema
         for bad in ({"visit_ids": "a"}, {"visit_ids": [1]}, {"older_than": "soon"}, {"reason": 5}):
             with self.assertRaises(vol.Invalid):
-                schema({"id": 1, "type": "kestrel/clips/delete", **bad})
+                schema({"id": 1, "type": "watcher/clips/delete", **bad})
 
 
 if __name__ == "__main__":

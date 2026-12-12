@@ -1,6 +1,6 @@
 /** Where the detector's boxes go on a visit's video. Plain maths with no page behind it, so each rule is held by a test (test/detections.test.mjs): which boxes
  * to draw at a moment of the video (`boxesAt`), what a box's label says (`boxLabel`), where the picture sits inside the video element (`containRect`) and which
- * part of a box may take a tap (`hitRect`). Drawing them is components/kestrel-detection-boxes.ts. */
+ * part of a box may take a tap (`hitRect`). Drawing them is components/watcher-detection-boxes.ts. */
 import type { DetectionBox, DetectionFrame, Visit, VisitDetections } from "./types.ts";
 
 /** A rectangle with its top-left corner at (x, y): in pixels, or for a box in shares (0..1) of the picture. */

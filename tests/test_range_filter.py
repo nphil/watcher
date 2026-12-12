@@ -17,7 +17,7 @@ import unittest
 import voluptuous as vol
 from ha_stubs import SESSION, FakeResponse, FakeSession, HomeAssistant, const_module, websocket_module
 
-range_filter = importlib.import_module("kestrel_pkg.range_filter")
+range_filter = importlib.import_module("watcher_pkg.range_filter")
 API = f"{const_module.BIRDNET_GO_INTERNAL_URL}/api/v2"
 TOKEN = "tok3n-AbCdEfGh12345678=="
 
@@ -105,13 +105,13 @@ class SpeciesFilterTests(unittest.IsolatedAsyncioTestCase):
     async def set_threshold(self, threshold: object, *, admin: bool = True) -> FakeConnection:
         connection = FakeConnection(admin=admin)
         await websocket_module.ws_range_filter_set(
-            self.hass, connection, {"id": 5, "type": "kestrel/range_filter/set", "threshold": threshold}
+            self.hass, connection, {"id": 5, "type": "watcher/range_filter/set", "threshold": threshold}
         )
         return connection
 
     async def test_reading_says_how_strict_the_filter_is_and_how_many_species_it_allows(self) -> None:
         connection = FakeConnection()
-        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "kestrel/range_filter/get"})
+        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "watcher/range_filter/get"})
         self.assertEqual(connection.errors, [])
         (_, result), = connection.results
         self.assertEqual(result["threshold"], 0.01)
@@ -122,7 +122,7 @@ class SpeciesFilterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_anyone_may_look_but_the_page_is_told_a_non_admin_cannot_change_it(self) -> None:
         connection = FakeConnection(admin=False)
-        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "kestrel/range_filter/get"})
+        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "watcher/range_filter/get"})
         self.assertFalse(connection.results[0][1]["canChange"])
 
     async def test_changing_it_writes_only_the_threshold_and_keeps_every_other_setting(self) -> None:
@@ -199,13 +199,13 @@ class SpeciesFilterTests(unittest.IsolatedAsyncioTestCase):
         down.route("GET", f"{API}/range/species/count", TimeoutError())
         SESSION["session"] = down
         connection = FakeConnection()
-        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "kestrel/range_filter/get"})
+        await websocket_module.ws_range_filter_get(self.hass, connection, {"id": 4, "type": "watcher/range_filter/get"})
         self.assertEqual(connection.results, [])
         self.assertEqual([message for _, _, message in connection.errors], ["Could not reach BirdNET-Go"])
 
     def test_the_command_needs_a_number(self) -> None:
         schema = websocket_module.ws_range_filter_set.ws_schema
-        schema({"id": 1, "type": "kestrel/range_filter/set", "threshold": 0.03})
+        schema({"id": 1, "type": "watcher/range_filter/set", "threshold": 0.03})
         for bad in ({}, {"threshold": "high"}, {"threshold": [0.03]}):
             with self.assertRaises(vol.Invalid):
-                schema({"id": 1, "type": "kestrel/range_filter/set", **bad})
+                schema({"id": 1, "type": "watcher/range_filter/set", **bad})

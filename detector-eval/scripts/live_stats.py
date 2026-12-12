@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Snapshot of how the live detector pipeline is doing, for before/after comparisons.
   python scripts/live_stats.py --since 6h [--out data/live-stats/<name>.json]
-Reads (read-only): Kestrel /health + seen visits, Scrypted container logs (per-camera NVR detection sessions and the
+Reads (read-only): Watcher /health + seen visits, Scrypted container logs (per-camera NVR detection sessions and the
 10-second 'Detected (...)' summary lines), nvidia-smi on the host. No Scrypted setting is touched.
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.request
@@ -15,9 +15,9 @@ def sh(cmd, timeout=120):
     return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout
 
 
-def kestrel(path):
-    key = open('/data/home/Kestrel/.kestrel-key').read().strip()
-    req = urllib.request.Request('http://192.168.1.69:11080/endpoint/@nphil/kestrel/public/' + path, headers={'X-Kestrel-Key': key})
+def watcher(path):
+    key = open('/data/home/Watcher/.watcher-key').read().strip()
+    req = urllib.request.Request('http://192.168.1.69:11080/endpoint/@nphil/watcher/public/' + path, headers={'X-Watcher-Key': key})
     return json.load(urllib.request.urlopen(req, timeout=20))
 
 
@@ -28,11 +28,11 @@ def main():
     a = ap.parse_args()
     out = {'taken_at': time.strftime('%Y-%m-%d %H:%M:%S %Z'), 'since': a.since}
     try:
-        out['kestrel_health'] = kestrel('health')
-        seen = kestrel('visits?kind=seen&limit=200')['items']
-        out['kestrel_seen_visits'] = [{'camera': v['camera']['name'], 'species': v['species'], 'at': v['startedAt'], 'score': v.get('score')} for v in seen]
+        out['watcher_health'] = watcher('health')
+        seen = watcher('visits?kind=seen&limit=200')['items']
+        out['watcher_seen_visits'] = [{'camera': v['camera']['name'], 'species': v['species'], 'at': v['startedAt'], 'score': v.get('score')} for v in seen]
     except Exception as e:
-        out['kestrel_error'] = str(e)
+        out['watcher_error'] = str(e)
     out['gpu'] = sh('ssh unraid "nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu,power.draw --format=csv,noheader; nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader"').strip().splitlines()
     logs = sh(f'ssh unraid "docker logs scrypted --since {a.since} 2>&1"', timeout=300)
     sessions = defaultdict(lambda: Counter())

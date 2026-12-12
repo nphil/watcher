@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { SameMomentTracker, decideSeenCommit, mergeSeenDetection } from '../src/seen.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 import { CAMERA_OFFSET_MS, DEFAULT_OFFSET_MS, TRACK_BUFFER_MS, TRACK_MIN_GAP_MS, TRACK_SLACK_MS, TrackRecorder, detectionOffsetMs, normalizeBoxes, visitPayload } from '../src/track.ts';
 
 const T0 = 1_793_327_225_199;           // the animal on the Backyard camera in the NVR's own recording of its detection events
@@ -199,8 +199,8 @@ function seenVisit(id, startedAt, { camera = '88', species = 'Raccoon', clip = {
 }
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-track-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-track-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store, directory); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }
@@ -316,7 +316,7 @@ test('a seen visit with a ready clip, a known clip start and at least one event 
     await withStore(store => {
         store.saveVisit(seenVisit('v1', T0));
         store.appendTrackFrames('v1', [{ t: T0, boxes: [REAL_BOX] }, { t: T0 + 300, boxes: [{ ...REAL_BOX, x: 0.46 }] }]);
-        store.setClip('v1', 'ready', '/NVR/kestrel/clips/88/v1.mp4', { source: 'nvr', startAt: T0 - 5_000 });
+        store.setClip('v1', 'ready', '/NVR/watcher/clips/88/v1.mp4', { source: 'nvr', startAt: T0 - 5_000 });
         const visit = store.getVisit('v1');
         const payload = visitPayload(visit, store);
         assert.deepEqual(payload.detections, { clipStartAt: T0 - 5_000, offsetMs: -440, frames: [{ t: T0, boxes: [REAL_BOX] }, { t: T0 + 300, boxes: [{ ...REAL_BOX, x: 0.46 }] }] }, 'the default for a cut from the NVR, as nothing was measured');

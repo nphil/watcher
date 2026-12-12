@@ -1,7 +1,7 @@
 {
-  "name": "@nphil/kestrel",
-  "version": "0.1.0",
-  "description": "Authenticated wildlife visits, camera health and BirdNET detections for Home Assistant.",
+  "name": "@nphil/watcher",
+  "version": "2.0.0",
+  "description": "Watcher: a camera intelligence layer. Knows who and what is on your cameras (wildlife and people) and learns from your corrections. Serves an authenticated API to Home Assistant.",
   "private": true,
   "scripts": {
     "scrypted-setup-project": "scrypted-setup-project",
@@ -29,7 +29,7 @@
     "scrypted-deploy": "scrypted-deploy"
   },
   "scrypted": {
-    "name": "Kestrel",
+    "name": "Watcher",
     "type": "API",
     "interfaces": [
       "Settings",

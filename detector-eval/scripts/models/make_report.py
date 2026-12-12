@@ -60,8 +60,8 @@ def inat_timing(d: Path):
 def collect() -> list[dict]:
     out = []
     for d in sorted(MODELS.iterdir()):
-        if not (d / "meta.json").exists() or not (d / "model.onnx").exists() or d.name.startswith("kestrel_"):
-            continue                      # kestrel_* folders are DetectorAgent's fused test models, not part of this library
+        if not (d / "meta.json").exists() or not (d / "model.onnx").exists() or d.name.startswith("watcher_"):
+            continue                      # watcher_* folders are DetectorAgent's fused test models, not part of this library
         m = jload(d / "meta.json")
         r = {"name": m["name"], "meta": m, "cpu": jload(d / "bench_cpu.json"), "p40": jload(d / "bench_p40.json"),
              "p40_paused": jload(d / "bench_p40_paused.json"), "plugin": jload(d / "plugin_check.json"),

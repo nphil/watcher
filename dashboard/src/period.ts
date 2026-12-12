@@ -19,4 +19,4 @@ export function asPeriod(value: unknown, fallback: SpeciesPeriod = DEFAULT_PERIO
 }
 
 /** The name a Wildlife list is kept under in the browser's memory, so the panel and the cards that show the same list share one answer and one request. Change it when the shape of the answer changes. */
-export const speciesKey = (period: SpeciesPeriod): string => (period === "all" ? "kestrel/species/v1" : `kestrel/species/v1:${period}`);
+export const speciesKey = (period: SpeciesPeriod): string => (period === "all" ? "watcher/species/v1" : `watcher/species/v1:${period}`);

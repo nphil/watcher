@@ -1,6 +1,6 @@
 // The boxes the detector drew around an animal, shown over a visit's video: which boxes belong to a moment of the video, what their labels say, where the
 // picture sits in the video element, which part of a box takes a tap, and how the panel reads the server's `detections`. All of it is plain maths in
-// src/detections.ts (the drawing is components/kestrel-detection-boxes.ts). Node runs the TypeScript files as they are:  cd dashboard && npm test
+// src/detections.ts (the drawing is components/watcher-detection-boxes.ts). Node runs the TypeScript files as they are:  cd dashboard && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asVisit, visitPage } from "../src/api.ts";

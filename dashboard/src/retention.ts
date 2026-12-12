@@ -17,7 +17,7 @@ export const DAY_OPTIONS = [
 
 type Keep = RecordingRetention["keep"];
 
-/** Which of the two ways is chosen: `""` when BirdNET-Go is set to something Kestrel does not offer, so neither is marked. */
+/** Which of the two ways is chosen: `""` when BirdNET-Go is set to something Watcher does not offer, so neither is marked. */
 export function modeOf(keep: Keep): string {
   return keep === "space" ? "space" : keep === "30" || keep === "60" || keep === "90" ? "time" : "";
 }
@@ -31,7 +31,7 @@ const count = (value: unknown): number | null => (typeof value === "number" && N
 const percent = (value: unknown, fallback: number): number => (typeof value === "number" && value > 0 && value <= 100 ? Math.round(value) : fallback);
 const KEEPS: readonly Keep[] = ["30", "60", "90", "space", "off", "other"];
 
-/** What `kestrel/recording_retention/get` and `/set` said, whatever it sent: a figure that makes no sense is left out, so a strange answer never shows a wrong number,
+/** What `watcher/recording_retention/get` and `/set` said, whatever it sent: a figure that makes no sense is left out, so a strange answer never shows a wrong number,
  * and only a real `true` lets the person change it. The two percentages are the integration's own (85 and 90); they are only used when it does not say. */
 export function recordingRetention(value: unknown): RecordingRetention {
   const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -80,14 +80,14 @@ export function keepAbout(retention: RecordingRetention, keep: Keep): { lead: st
     return { lead: "Nothing is removed.", text: "BirdNET-Go isn't removing old recordings, so the storage will fill up. Choose an option above to turn the clean-up on." };
   }
   if (keep === "other") {
-    return { lead: "Custom.", text: "BirdNET-Go is set to a rule that Kestrel doesn't offer. Choose an option above to change it." };
+    return { lead: "Custom.", text: "BirdNET-Go is set to a rule that Watcher doesn't offer. Choose an option above to change it." };
   }
   return { lead: `${keep} days.`, text: `Recordings older than ${keep} days are removed, oldest first. ${never}` };
 }
 
 /** Said under a time limit: what keeps it from filling the storage. */
 export const guardNote = (retention: RecordingRetention): string =>
-  `If the storage reaches ${retention.guardPercent}% full, Kestrel switches to “Until space runs low” by itself, to keep it from filling up.`;
+  `If the storage reaches ${retention.guardPercent}% full, Watcher switches to “Until space runs low” by itself, to keep it from filling up.`;
 
 /** Shown when the storage is nearly full, or null. What it adds depends on how recordings are kept. */
 export function spaceWarning(retention: RecordingRetention, keep: Keep): string | null {
@@ -95,12 +95,12 @@ export function spaceWarning(retention: RecordingRetention, keep: Keep): string 
   if (storage === null || fullPercent(storage) < guardPercent) return null;
   const full = `The storage is ${fullPercent(storage)}% full.`;
   const mode = modeOf(keep);
-  if (mode === "time") return `${full} Kestrel switches to “Until space runs low” as soon as it next checks.`;
+  if (mode === "time") return `${full} Watcher switches to “Until space runs low” as soon as it next checks.`;
   return mode === "space" ? `${full} BirdNET-Go removes the oldest recordings first, but never ones you've kept.` : full;
 }
 
 /** The question before a change that could remove recordings the present setting would keep, or null when it cannot: a shorter time than now, any time after "until space
- * runs low" or a rule Kestrel doesn't offer, or "until space runs low" while the storage is already past its limit. */
+ * runs low" or a rule Watcher doesn't offer, or "until space runs low" while the storage is already past its limit. */
 export function removalQuestion(retention: RecordingRetention, keep: RetentionChoice): { question: string; about: string; button: string } | null {
   const soon = retention.checkMinutes === null ? "soon" : `within ${pluralize(retention.checkMinutes, "minute")}`;
   const after = "Recordings you keep are never removed. Removed recordings can't be brought back.";

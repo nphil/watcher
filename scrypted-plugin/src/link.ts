@@ -2,10 +2,10 @@
 // a heard visit that disagree on the review list. Moved out of main.ts unchanged so the unit tests
 // run the real code. It has no runtime dependencies on purpose (the store import is a type only,
 // which is erased): main.ts imports it, and the tests import it directly without the Scrypted SDK.
-import type { KestrelStore, Visit } from './store';
+import type { WatcherStore, Visit } from './store';
 
-// What linking needs from the store; KestrelStore satisfies it as is.
-export type LinkStore = Pick<KestrelStore, 'findHeardOrSeen' | 'getVisit' | 'getRawVisit' | 'saveVisit'>;
+// What linking needs from the store; WatcherStore satisfies it as is.
+export type LinkStore = Pick<WatcherStore, 'findHeardOrSeen' | 'getVisit' | 'getRawVisit' | 'saveVisit'>;
 
 // A heard call that is only Possible or Check, and that nobody has confirmed or corrected, is not evidence yet: it
 // neither links to a sighting nor puts one on the review list (the same rule as COUNTS_SQL in store.ts; this file

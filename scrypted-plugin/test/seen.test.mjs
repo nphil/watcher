@@ -6,7 +6,7 @@ import test from 'node:test';
 import { linkSeenAndHeard } from '../src/link.ts';
 import { parseLongPollTimeoutMs } from '../src/longpoll.ts';
 import { KeyedQueue, SAME_MOMENT_WINDOW_MS, SameMomentTracker, clipCoversVisitStart, decideSeenAlert, decideSeenCommit, isSeenAlertMode, mergeSeenDetection, planSeenMerge } from '../src/seen.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 // --- The raccoon incident (Front Door, 2026-10-01 04:45 EDT), with its real numbers --------------
 const T0 = 1790844313703;               // "Common Raccoon" 0.84, first detection
@@ -26,8 +26,8 @@ const incoming = (species, score, startedAt, status = 'auto') => ({ species, sco
 const existing = (species, score, startedAt, extra = {}) => ({ species, score, startedAt, status: 'auto', suggestions: [], ...extra });
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-seen-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-seen-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store, directory); }
     finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }
@@ -567,8 +567,8 @@ test('the alert decision: muted, then camera off, then Named-only with an uniden
 });
 
 test('create, save, reload and event: the emitted notify is the decision, and a merge never flips or re-emits it', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-alert-flow-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-alert-flow-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try {
         const events = [];
         const U = 'Unidentified animal';

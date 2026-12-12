@@ -21,13 +21,13 @@ test("readWeather keeps what it can and refuses what it cannot trust", () => {
 
 test("readExtras maps every answered id and leaves missing parts null", () => {
   const read = readExtras({ items: {
-    a: { weather: { temp: 3, unit: "°C", conditions: "Rain", icon: "mdi:weather-rainy" }, spectrogram: "/api/kestrel/media/birdnet_spectrogram/7?authSig=abc" },
+    a: { weather: { temp: 3, unit: "°C", conditions: "Rain", icon: "mdi:weather-rainy" }, spectrogram: "/api/watcher/media/birdnet_spectrogram/7?authSig=abc" },
     b: { weather: null, spectrogram: null },
     c: "garbage",
     d: { spectrogram: "   " },
   } });
   assert.deepEqual(Object.keys(read), ["a", "b", "c", "d"]);
-  assert.equal(read.a.spectrogram, "/api/kestrel/media/birdnet_spectrogram/7?authSig=abc");
+  assert.equal(read.a.spectrogram, "/api/watcher/media/birdnet_spectrogram/7?authSig=abc");
   assert.equal(read.a.weather.conditions, "Rain");
   assert.deepEqual(read.b, { weather: null, spectrogram: null });
   assert.deepEqual(read.c, { weather: null, spectrogram: null });
@@ -35,7 +35,7 @@ test("readExtras maps every answered id and leaves missing parts null", () => {
   for (const junk of [null, undefined, 3, "x", [], {}, { items: null }, { items: 4 }]) assert.deepEqual(readExtras(junk), {});
 });
 
-const answer = (ids) => ({ items: Object.fromEntries(ids.map((id) => [id, { weather: null, spectrogram: `/api/kestrel/media/birdnet_spectrogram/${id}?authSig=s` }])) });
+const answer = (ids) => ({ items: Object.fromEntries(ids.map((id) => [id, { weather: null, spectrogram: `/api/watcher/media/birdnet_spectrogram/${id}?authSig=s` }])) });
 
 test("loadExtras asks once per id, twenty at a time, and remembers the answers", async () => {
   forgetExtras();
@@ -44,7 +44,7 @@ test("loadExtras asks once per id, twenty at a time, and remembers the answers",
   const ids = Array.from({ length: 45 }, (_, index) => `v${index}`);
   await loadExtras(ask, [...ids, "v0", ""]);
   assert.deepEqual(asked.map((batch) => batch.length), [20, 20, 5]);
-  assert.equal(knownExtras("v44").spectrogram, "/api/kestrel/media/birdnet_spectrogram/v44?authSig=s");
+  assert.equal(knownExtras("v44").spectrogram, "/api/watcher/media/birdnet_spectrogram/v44?authSig=s");
   await loadExtras(ask, ids);
   assert.equal(asked.length, 3, "nothing is asked twice");
 });

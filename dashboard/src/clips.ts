@@ -33,7 +33,7 @@ export const resultLine = (deleted: number, freedBytes: number): string =>
   deleted === 0 ? "No clips were deleted." : `Deleted ${clipCount(deleted)}, freed ${formatBytes(freedBytes)}`;
 
 /** What went wrong, in words for the person who pressed the button. */
-export function clipFailure(error: unknown, fallback = "Kestrel couldn't reach its camera recorder."): string {
+export function clipFailure(error: unknown, fallback = "Watcher couldn't reach its camera recorder."): string {
   if (typeof error !== "object" || error === null) return fallback;
   if ("code" in error && error.code === "unauthorized") return "Only a Home Assistant administrator can delete clips.";
   const message = "message" in error && typeof error.message === "string" ? error.message.trim() : "";

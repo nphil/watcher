@@ -48,10 +48,10 @@ async function openSpeciesInViewport(fx) {
 }
 
 async function openVisitRow(fx, index) {
-  const rows = fx.page.locator("kestrel-species-sheet kestrel-recording-list button.open:visible, kestrel-species-sheet kestrel-lu-media-rail button.item:visible");
+  const rows = fx.page.locator("watcher-species-sheet watcher-recording-list button.open:visible, watcher-species-sheet watcher-lu-media-rail button.item:visible");
   await fx.poll(async () => (await rows.count()) > index, { timeout: 8000 });
   await rows.nth(index).click({ timeout: 8000 });
-  return fx.poll(async () => (await fx.nav()).path === "/kestrel/visit" && (await fx.panel.view()) === "visit", { timeout: 6000 });
+  return fx.poll(async () => (await fx.nav()).path === "/watcher/visit" && (await fx.panel.view()) === "visit", { timeout: 6000 });
 }
 
 /** The visit page may scroll inside itself instead of the document (short screens: a side pane). Scrolls such a box to its end (or reads it). */
@@ -66,7 +66,7 @@ const visitId = async (fx) => new URLSearchParams((await fx.nav()).search).get("
 
 await runSmoke("fixture-scroll", async (fx) => {
   // (1) tabs remember their own offset
-  await fx.open("/kestrel/live");
+  await fx.open("/watcher/live");
   await fx.poll(() => fx.panel.count("article.camera-tile"), { timeout: 15000 });
   await fx.settle(1200); // pictures arrive and may change the height
   const maxLive = await maxScroll(fx);
@@ -147,7 +147,7 @@ await runSmoke("fixture-scroll", async (fx) => {
   // the same through Home Assistant's own navigation (a notification, a link): a third id, after scrolling this one
   const maxB = await maxScroll(fx);
   if (maxB > 40) await scrollTo(fx, maxB);
-  await fx.page.evaluate(() => { history.pushState(null, "", "/kestrel/visit?v=fx-seen-eastern-gray-squirrel-0"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); });
+  await fx.page.evaluate(() => { history.pushState(null, "", "/watcher/visit?v=fx-seen-eastern-gray-squirrel-0"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); });
   await fx.poll(async () => (await visitId(fx)) === "fx-seen-eastern-gray-squirrel-0", { timeout: 4000 });
   const topC = await steadyY(fx, 900);
   await fx.check("(3) a visit reached by a plain address change starts at the top", topC <= TOL, `y=${topC}`);

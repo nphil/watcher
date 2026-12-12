@@ -1,4 +1,4 @@
-/* Copied from lucent-ha dev/ha-panel.ts (MIT, same owner) and pointed at Kestrel's address (/kestrel). */
+/* Copied from lucent-ha dev/ha-panel.ts (MIT, same owner) and pointed at Watcher's address (/watcher). */
 /** `<ha-panel-custom>`: the element Home Assistant appends a custom panel into (src/panels/custom/ha-panel-custom.ts).
  *
  * Reproduced: it renders into its own light DOM; it pads the panel by the safe-area insets unless the panel config says
@@ -13,8 +13,8 @@ export interface NavigateOptions {
   data?: Record<string, unknown>;
 }
 
-/** The URL Kestrel's panel lives at (`panel_custom` url_path). `/kestrel/live` = `{ prefix: "/kestrel", path: "/live" }`. */
-export const PANEL_PREFIX = "/kestrel";
+/** The URL Watcher's panel lives at (`panel_custom` url_path). `/watcher/live` = `{ prefix: "/watcher", path: "/live" }`. */
+export const PANEL_PREFIX = "/watcher";
 
 const currentPath = (): string => location.pathname + location.search + location.hash;
 
@@ -72,7 +72,7 @@ export class HaPanelCustom extends HTMLElement {
       this.panel = this.create();
       this.append(this.panel);
     }
-    if (this.panel) Object.assign(this.panel, { hass: this.hass, narrow: this.narrow, route, panel: { title: "Cameras", url_path: "kestrel", config: {} } });
+    if (this.panel) Object.assign(this.panel, { hass: this.hass, narrow: this.narrow, route, panel: { title: "Cameras", url_path: "watcher", config: {} } });
   }
 
   private showElsewhere(): void {
@@ -80,7 +80,7 @@ export class HaPanelCustom extends HTMLElement {
     const placeholder = document.createElement("div");
     placeholder.className = "hx-elsewhere";
     const heading = document.createElement("p");
-    heading.textContent = `Home Assistant would show another panel here (${location.pathname}). The Kestrel panel element has been destroyed, as Home Assistant does.`;
+    heading.textContent = `Home Assistant would show another panel here (${location.pathname}). The Watcher panel element has been destroyed, as Home Assistant does.`;
     const back = document.createElement("button");
     back.type = "button";
     back.textContent = "Open the Cameras panel";

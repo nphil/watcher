@@ -5,52 +5,52 @@ import { keptRecording } from "./keep.ts";
 import { recordingRetention } from "./retention.ts";
 import type { KindChoice } from "./highlights.ts";
 import type { SpeciesPeriod } from "./period.ts";
-import type { Camera, ClipChoice, ClipDeleteResult, ClipStorage, ClipTotals, Health, HomeAssistant, KeptRecording, KestrelCardConfig, PhotoCredit, RangeFilter, RecordingRetention, ReferenceClip, ReferenceSounds, RetentionChoice, Settings, Species, SpeciesDetail, Visit, VisitPage, VisitQuery } from "./types.ts";
+import type { Camera, ClipChoice, ClipDeleteResult, ClipStorage, ClipTotals, Health, HomeAssistant, KeptRecording, WatcherCardConfig, PhotoCredit, RangeFilter, RecordingRetention, ReferenceClip, ReferenceSounds, RetentionChoice, Settings, Species, SpeciesDetail, Visit, VisitPage, VisitQuery } from "./types.ts";
 
 export function callWS<T>(hass: HomeAssistant, type: string, fields: Record<string, unknown> = {}): Promise<T> {
   return hass.callWS<T>({ type, ...fields });
 }
 
 export const api = {
-  cameras: (hass: HomeAssistant) => callWS<Camera[] | { items: Camera[] }>(hass, "kestrel/cameras"),
-  visits: (hass: HomeAssistant, query: VisitQuery = {}) => callWS<VisitPage>(hass, "kestrel/visits", query as Record<string, unknown>),
+  cameras: (hass: HomeAssistant) => callWS<Camera[] | { items: Camera[] }>(hass, "watcher/cameras"),
+  visits: (hass: HomeAssistant, query: VisitQuery = {}) => callWS<VisitPage>(hass, "watcher/visits", query as Record<string, unknown>),
   // Never asks the server about a visit without an id: the command would be rejected and logged.
-  visit: (hass: HomeAssistant, visitId: string) => visitId ? callWS<Visit>(hass, "kestrel/visit", { visit_id: visitId }) : Promise.reject(new Error("A visit id is required")),
+  visit: (hass: HomeAssistant, visitId: string) => visitId ? callWS<Visit>(hass, "watcher/visit", { visit_id: visitId }) : Promise.reject(new Error("A visit id is required")),
   /** `cropRevision` is the picture revision the person looked at (`Visit.cropRevision`): the server refuses an answer about a picture that has since been replaced. */
-  correct: (hass: HomeAssistant, visitId: string, species: string, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "kestrel/visit/correct", { visit_id: visitId, species, ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
-  confirm: (hass: HomeAssistant, visitId: string, alsoHeard = false, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "kestrel/visit/confirm", { visit_id: visitId, ...(alsoHeard ? { also_heard: true } : {}), ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
-  undo: (hass: HomeAssistant, visitId: string) => callWS<unknown>(hass, "kestrel/visit/undo", { visit_id: visitId }),
-  review: (hass: HomeAssistant, alerts?: { cameraId?: string | null }) => callWS<VisitPage | Visit[]>(hass, "kestrel/review", alerts ? { scope: "camera_alerts", ...(alerts.cameraId ? { camera_id: alerts.cameraId } : {}) } : {}),
+  correct: (hass: HomeAssistant, visitId: string, species: string, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "watcher/visit/correct", { visit_id: visitId, species, ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
+  confirm: (hass: HomeAssistant, visitId: string, alsoHeard = false, cropRevision?: number, bulk = false) => callWS<unknown>(hass, "watcher/visit/confirm", { visit_id: visitId, ...(alsoHeard ? { also_heard: true } : {}), ...(cropRevision === undefined ? {} : { crop_revision: cropRevision }), ...(bulk ? { bulk: true } : {}) }),
+  undo: (hass: HomeAssistant, visitId: string) => callWS<unknown>(hass, "watcher/visit/undo", { visit_id: visitId }),
+  review: (hass: HomeAssistant, alerts?: { cameraId?: string | null }) => callWS<VisitPage | Visit[]>(hass, "watcher/review", alerts ? { scope: "camera_alerts", ...(alerts.cameraId ? { camera_id: alerts.cameraId } : {}) } : {}),
   /** `period` narrows the list (and its counts) to a stretch of time; without one, or with "all", the answer is the whole list as it always was. */
-  species: (hass: HomeAssistant, period?: SpeciesPeriod) => callWS<Species[] | { items: Species[] }>(hass, "kestrel/species", period && period !== "all" ? { period } : {}),
-  speciesDetail: (hass: HomeAssistant, name: string) => callWS<SpeciesDetail | Species>(hass, "kestrel/species/detail", { species: name }),
+  species: (hass: HomeAssistant, period?: SpeciesPeriod) => callWS<Species[] | { items: Species[] }>(hass, "watcher/species", period && period !== "all" ? { period } : {}),
+  speciesDetail: (hass: HomeAssistant, name: string) => callWS<SpeciesDetail | Species>(hass, "watcher/species/detail", { species: name }),
   /** The few words about a species that the sheet's own answer did not have yet (`descriptionPending`); the server waits for its lookup. The raw answer: `withLateDescription()` makes it safe to use. */
-  speciesDescription: (hass: HomeAssistant, species: string) => callWS<unknown>(hass, "kestrel/species/description", { species }),
+  speciesDescription: (hass: HomeAssistant, species: string) => callWS<unknown>(hass, "watcher/species/description", { species }),
   // The server's raw answer: `referenceSounds()` makes it safe to use.
-  speciesReference: (hass: HomeAssistant, species: string) => callWS<unknown>(hass, "kestrel/species/reference", { species }),
+  speciesReference: (hass: HomeAssistant, species: string) => callWS<unknown>(hass, "watcher/species/reference", { species }),
   /** The weather and spectrogram of up to twenty recordings at once, by visit id; the raw answer: `readExtras()` makes it safe to use. */
-  recordings: (hass: HomeAssistant, visitIds: readonly string[]) => callWS<unknown>(hass, "kestrel/recordings", { visit_ids: visitIds }),
+  recordings: (hass: HomeAssistant, visitIds: readonly string[]) => callWS<unknown>(hass, "watcher/recordings", { visit_ids: visitIds }),
   /** The newest visit, the species with the most visits and the one with the fewest, in a period; the raw answer: `readHighlights()` makes it safe to use. */
-  highlights: (hass: HomeAssistant, period: SpeciesPeriod, kinds: KindChoice) => callWS<unknown>(hass, "kestrel/highlights", { period, kind: kinds }),
-  labels: (hass: HomeAssistant) => callWS<unknown>(hass, "kestrel/labels"),
-  health: (hass: HomeAssistant) => callWS<Health>(hass, "kestrel/health"),
-  settings: (hass: HomeAssistant) => callWS<Settings>(hass, "kestrel/settings/get"),
-  setSettings: (hass: HomeAssistant, settings: Partial<Settings>) => callWS<Settings>(hass, "kestrel/settings/set", { settings }),
-  rangeFilter: (hass: HomeAssistant) => callWS<RangeFilter>(hass, "kestrel/range_filter/get"),
-  setRangeFilter: (hass: HomeAssistant, threshold: number) => callWS<RangeFilter>(hass, "kestrel/range_filter/set", { threshold }),
+  highlights: (hass: HomeAssistant, period: SpeciesPeriod, kinds: KindChoice) => callWS<unknown>(hass, "watcher/highlights", { period, kind: kinds }),
+  labels: (hass: HomeAssistant) => callWS<unknown>(hass, "watcher/labels"),
+  health: (hass: HomeAssistant) => callWS<Health>(hass, "watcher/health"),
+  settings: (hass: HomeAssistant) => callWS<Settings>(hass, "watcher/settings/get"),
+  setSettings: (hass: HomeAssistant, settings: Partial<Settings>) => callWS<Settings>(hass, "watcher/settings/set", { settings }),
+  rangeFilter: (hass: HomeAssistant) => callWS<RangeFilter>(hass, "watcher/range_filter/get"),
+  setRangeFilter: (hass: HomeAssistant, threshold: number) => callWS<RangeFilter>(hass, "watcher/range_filter/set", { threshold }),
   /** How long BirdNET-Go keeps its bird recordings, how full their storage is, and how many recordings are kept for good. */
-  retention: async (hass: HomeAssistant): Promise<RecordingRetention> => recordingRetention(await callWS<unknown>(hass, "kestrel/recording_retention/get")),
+  retention: async (hass: HomeAssistant): Promise<RecordingRetention> => recordingRetention(await callWS<unknown>(hass, "watcher/recording_retention/get")),
   /** Administrators only. Changes only how long BirdNET-Go keeps its recordings. */
-  setRetention: async (hass: HomeAssistant, keep: RetentionChoice): Promise<RecordingRetention> => recordingRetention(await callWS<unknown>(hass, "kestrel/recording_retention/set", { keep })),
+  setRetention: async (hass: HomeAssistant, keep: RetentionChoice): Promise<RecordingRetention> => recordingRetention(await callWS<unknown>(hass, "watcher/recording_retention/set", { keep })),
   /** Whether the recording of a visit (a heard visit, or a sighting with a call linked) is kept: exempt from BirdNET-Go's clean-up of old recordings. */
-  recordingKept: async (hass: HomeAssistant, visitId: string): Promise<KeptRecording> => keptRecording(await callWS<unknown>(hass, "kestrel/recording/keep/get", { visit_id: visitId })),
+  recordingKept: async (hass: HomeAssistant, visitId: string): Promise<KeptRecording> => keptRecording(await callWS<unknown>(hass, "watcher/recording/keep/get", { visit_id: visitId })),
   /** Administrators only. */
-  keepRecording: async (hass: HomeAssistant, visitId: string, keep: boolean): Promise<KeptRecording> => keptRecording(await callWS<unknown>(hass, "kestrel/recording/keep/set", { visit_id: visitId, keep })),
+  keepRecording: async (hass: HomeAssistant, visitId: string, keep: boolean): Promise<KeptRecording> => keptRecording(await callWS<unknown>(hass, "watcher/recording/keep/set", { visit_id: visitId, keep })),
   /** Camera clips kept, and their size. With `olderThan` (milliseconds) only those from before it: what "delete older than..." would remove. */
-  clipStorage: async (hass: HomeAssistant, olderThan?: number): Promise<ClipStorage> => clipStorage(await callWS<unknown>(hass, "kestrel/clips/storage", olderThan === undefined ? {} : { older_than: olderThan })),
+  clipStorage: async (hass: HomeAssistant, olderThan?: number): Promise<ClipStorage> => clipStorage(await callWS<unknown>(hass, "watcher/clips/storage", olderThan === undefined ? {} : { older_than: olderThan })),
   /** Administrators only. Photos and visits stay; only the video goes. */
   deleteClips: async (hass: HomeAssistant, choice: ClipChoice): Promise<ClipDeleteResult> => {
-    const raw = await callWS<unknown>(hass, "kestrel/clips/delete", choice as unknown as Record<string, unknown>);
+    const raw = await callWS<unknown>(hass, "watcher/clips/delete", choice as unknown as Record<string, unknown>);
     const answer = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
     return { deleted: count(answer.deleted), freedBytes: count(answer.freedBytes) };
   },
@@ -72,7 +72,7 @@ const clipTotals = (value: unknown): ClipTotals => {
   return { count: count(raw.count), bytes: count(raw.bytes) };
 };
 
-/** What `kestrel/clips/storage` said, whatever it sent: numbers that are missing are zero, never a crash. */
+/** What `watcher/clips/storage` said, whatever it sent: numbers that are missing are zero, never a crash. */
 export function clipStorage(value: unknown): ClipStorage {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const reasons = raw.byReason && typeof raw.byReason === "object" ? raw.byReason as Record<string, unknown> : {};
@@ -190,7 +190,7 @@ export function speciesPhoto(species: Pick<Species, "photo_url" | "photo" | "ima
   return mediaUrl(species.photo_url ?? species.photo ?? species.image ?? null);
 }
 
-/** The species record inside a `kestrel/species/detail` answer (the answer itself when it is not nested). */
+/** The species record inside a `watcher/species/detail` answer (the answer itself when it is not nested). */
 export function speciesRecord(detail: unknown): Record<string, unknown> {
   const item = detail && typeof detail === "object" ? detail as Record<string, unknown> : {};
   return item.species && typeof item.species === "object" ? item.species as Record<string, unknown> : item;
@@ -201,7 +201,7 @@ export function speciesReferencePhoto(detail: unknown, species?: Pick<Species, "
   return mediaUrl(typeof direct === "string" ? direct : species?.referenceImage ?? null);
 }
 
-/** The species' own photo if Kestrel has one, otherwise its reference photo; `isReference` says which. */
+/** The species' own photo if Watcher has one, otherwise its reference photo; `isReference` says which. */
 export function speciesPicture(species: Pick<Species, "photo_url" | "photo" | "image" | "referenceImage">): { url: string | null; isReference: boolean } {
   const own = speciesPhoto(species);
   if (own) return { url: own, isReference: false };
@@ -295,7 +295,7 @@ export function cameraPicture(camera: Camera): string | null {
   return typeof link === "string" && /^(?:https?:)?\/\/|^\//.test(link) ? link : null;
 }
 
-export function routeView(config: KestrelCardConfig): KestrelCardConfig["view"] {
+export function routeView(config: WatcherCardConfig): WatcherCardConfig["view"] {
   const path = window.location.pathname.replace(/\/+$/, "").split("/").pop();
   if (path === "visit" || path === "live" || path === "wildlife" || path === "insights" || path === "people") return path;
   return config.view ?? "live";
@@ -309,12 +309,12 @@ export function speciesFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get("s");
 }
 
-/** The first part of the address, `/kestrel` for the sidebar panel (whatever name Home Assistant gave it). */
+/** The first part of the address, `/watcher` for the sidebar panel (whatever name Home Assistant gave it). */
 export function panelPrefix(): string {
   return `/${window.location.pathname.split("/").filter(Boolean)[0] ?? "lovelace"}`;
 }
 
-/** The address of a page of the panel, e.g. `/kestrel/visit?v=12`. */
+/** The address of a page of the panel, e.g. `/watcher/visit?v=12`. */
 export function routePath(view: string, search = ""): string {
   return `${panelPrefix()}/${view}${search}`;
 }

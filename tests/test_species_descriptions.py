@@ -21,7 +21,7 @@ from ha_stubs import (
     FakeResponse,
     FakeSession,
     HomeAssistant,
-    KestrelApiError,
+    WatcherApiError,
     SESSION,
     const_module,
     reference_module as sounds,
@@ -29,13 +29,13 @@ from ha_stubs import (
     websocket_module,
 )
 
-descriptions = importlib.import_module("kestrel_pkg.species_descriptions")
+descriptions = importlib.import_module("watcher_pkg.species_descriptions")
 
 import aiohttp  # the stub installed by ha_stubs
 
 DOMAIN = const_module.DOMAIN
 TAXA = f"{sounds.INAT_API}/taxa"
-STORAGE = "kestrel.species_descriptions"
+STORAGE = "watcher.species_descriptions"
 SCIENTIFIC = "Thryothorus ludovicianus"
 ARTICLE = "https://en.wikipedia.org/wiki/Carolina_wren"
 LICENCE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
@@ -238,7 +238,7 @@ class ServiceTests(DescriptionTestCase):
         entry = await self.service().async_describe("Common Raccoon")
         self.assertEqual((entry.scientific, entry.text, entry.page), ("Procyon lotor", RACCOON, "https://en.wikipedia.org/wiki/Raccoon"))
         asked = self.session.calls_to("GET", TAXA)[0]["params"]
-        self.assertEqual((asked["q"], asked["taxon_id"]), ("Common Raccoon", 1), "only animals are searched, as Kestrel only ever names animals")
+        self.assertEqual((asked["q"], asked["taxon_id"]), ("Common Raccoon", 1), "only animals are searched, as Watcher only ever names animals")
         self.assertEqual(descriptions.scientific_name(self.hass, "Common Raccoon"), "Procyon lotor")
 
     async def test_the_search_stays_inside_one_branch_only_when_asked_to(self) -> None:
@@ -482,7 +482,7 @@ class SpeciesListTests(WebsocketTestCase):
             ],
             "period": "week", "since": 1_800_000_000,
         }
-        result = await self.call(websocket_module.ws_species, type="kestrel/species", period="week")
+        result = await self.call(websocket_module.ws_species, type="watcher/species", period="week")
         self.assertEqual(self.requests, [("GET", "species", {"period": "week"})])
         self.assertEqual([(item["species"], item["scientific"]) for item in result["items"]], [("Carolina Wren", SCIENTIFIC), ("Red Fox", None)])
         self.assertEqual((result["period"], result["since"], result["items"][0]["periodCount"]), ("week", 1_800_000_000, 3))
@@ -491,16 +491,16 @@ class SpeciesListTests(WebsocketTestCase):
 
     async def test_without_a_period_the_plugin_is_asked_for_everything(self) -> None:
         self.plugin["species"] = {"items": []}
-        await self.call(websocket_module.ws_species, type="kestrel/species")
+        await self.call(websocket_module.ws_species, type="watcher/species")
         self.assertEqual(self.requests, [("GET", "species", None)])
 
     def test_only_the_four_periods_are_accepted(self) -> None:
         for period in ("today", "week", "month", "all"):
-            self.assertEqual(websocket_module.ws_species.ws_schema({"id": 1, "type": "kestrel/species", "period": period})["period"], period)
-        websocket_module.ws_species.ws_schema({"id": 1, "type": "kestrel/species"})
+            self.assertEqual(websocket_module.ws_species.ws_schema({"id": 1, "type": "watcher/species", "period": period})["period"], period)
+        websocket_module.ws_species.ws_schema({"id": 1, "type": "watcher/species"})
         for period in ("decade", "", "Week", 7, None):
             with self.assertRaises(vol.Invalid, msg=period):
-                websocket_module.ws_species.ws_schema({"id": 1, "type": "kestrel/species", "period": period})
+                websocket_module.ws_species.ws_schema({"id": 1, "type": "watcher/species", "period": period})
 
 
 class HighlightsTests(WebsocketTestCase):
@@ -511,7 +511,7 @@ class HighlightsTests(WebsocketTestCase):
             "top": {"species": "Red Fox", "grp": "mammal", "kind": "seen", "count": 9, "total": 9, "at": 6, "visitId": "v2", "hasPhoto": False},
             "rare": None,
         }
-        result = await self.call(websocket_module.ws_highlights, type="kestrel/highlights", period="week", kind="heard")
+        result = await self.call(websocket_module.ws_highlights, type="watcher/highlights", period="week", kind="heard")
         self.assertEqual(self.requests, [("GET", "highlights", {"period": "week", "kind": "heard"})])
         self.assertEqual((result["latest"]["scientific"], result["top"]["scientific"], result["rare"]), (SCIENTIFIC, None, None))
         self.assertIn("photo_url", result["latest"])
@@ -519,17 +519,17 @@ class HighlightsTests(WebsocketTestCase):
 
     async def test_period_and_kind_are_optional_and_only_known_ones_are_accepted(self) -> None:
         self.plugin["highlights"] = {"period": "all", "kind": "both", "latest": None, "top": None, "rare": None}
-        await self.call(websocket_module.ws_highlights, type="kestrel/highlights")
-        await self.call(websocket_module.ws_highlights, type="kestrel/highlights", kind="seen")
+        await self.call(websocket_module.ws_highlights, type="watcher/highlights")
+        await self.call(websocket_module.ws_highlights, type="watcher/highlights", kind="seen")
         self.assertEqual(self.requests, [("GET", "highlights", None), ("GET", "highlights", {"kind": "seen"})])
         schema = websocket_module.ws_highlights.ws_schema
         for bad in ({"period": "decade"}, {"kind": "everything"}, {"kind": 1}, {"period": None}):
             with self.assertRaises(vol.Invalid, msg=bad):
-                schema({"id": 1, "type": "kestrel/highlights", **bad})
+                schema({"id": 1, "type": "watcher/highlights", **bad})
 
     async def test_a_plugin_that_does_not_know_the_command_is_an_error_not_a_crash(self) -> None:
-        self.plugin["highlights"] = KestrelApiError("Not found", status=404)
-        await self.call(websocket_module.ws_highlights, type="kestrel/highlights")
+        self.plugin["highlights"] = WatcherApiError("Not found", status=404)
+        await self.call(websocket_module.ws_highlights, type="watcher/highlights")
         self.assertEqual(self.connection.errors, [("not_found", "Not found")])
 
 
@@ -541,7 +541,7 @@ class SpeciesSheetTests(WebsocketTestCase):
         self.route_wren()
         await self.service().async_describe("Carolina Wren")
         self.session.calls.clear()
-        result = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        result = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual(
             (result["description"], result["descriptionSource"], result["scientific"], result["descriptionPending"]),
             (LEAD, {"name": "Wikipedia", "url": ARTICLE, "licence": "CC BY-SA 4.0", "licenceUrl": LICENCE_URL}, SCIENTIFIC, False),
@@ -557,7 +557,7 @@ class SpeciesSheetTests(WebsocketTestCase):
         self.session.route("GET", wiki("Thryothorus_ludovicianus"), Gated(gate, 200, summary()))  # Wikipedia is stuck
         self.service()
         result = await asyncio.wait_for(
-            self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren"), 1
+            self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren"), 1
         )
         self.assertEqual(
             (result["description"], result["descriptionSource"], result["scientific"], result["descriptionPending"]),
@@ -568,12 +568,12 @@ class SpeciesSheetTests(WebsocketTestCase):
 
         # opening it again while the lookup is still running starts nothing new and is still "pending"
         again = await asyncio.wait_for(
-            self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren"), 1
+            self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren"), 1
         )
         self.assertTrue(again["descriptionPending"])
 
         late = asyncio.ensure_future(
-            self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Carolina Wren")
+            self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Carolina Wren")
         )
         await asyncio.sleep(0.01)
         self.assertFalse(late.done(), "the late request waits for the lookup")
@@ -587,7 +587,7 @@ class SpeciesSheetTests(WebsocketTestCase):
         )
         self.assertEqual(self.asked(wiki("Thryothorus_ludovicianus")), 1, "one lookup for all of it")
 
-        final = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        final = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual((final["description"], final["descriptionPending"]), (LEAD, False))
 
     async def test_a_species_only_iNaturalist_can_name_gets_its_name_and_description_a_moment_after_the_sheet_opens(self) -> None:
@@ -598,11 +598,11 @@ class SpeciesSheetTests(WebsocketTestCase):
             description="Species of mammal", extract=RACCOON, content_urls={"desktop": {"page": "https://en.wikipedia.org/wiki/Raccoon"}},
         )))
         self.service()
-        opened = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Common Raccoon")
+        opened = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Common Raccoon")
         self.assertEqual((opened["scientific"], opened["description"], opened["descriptionPending"]), (None, None, True))
-        late = await self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Common Raccoon")
+        late = await self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Common Raccoon")
         self.assertEqual((late["scientific"], late["description"]), ("Procyon lotor", RACCOON))
-        again = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Common Raccoon")
+        again = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Common Raccoon")
         self.assertEqual((again["scientific"], again["description"], again["descriptionPending"]), ("Procyon lotor", RACCOON, False))
 
     async def test_a_sheet_ends_without_a_description_when_there_is_none_or_wikipedia_cannot_be_asked(self) -> None:
@@ -610,18 +610,18 @@ class SpeciesSheetTests(WebsocketTestCase):
         self.session.route("GET", wiki("Thryothorus_ludovicianus"), FakeResponse(503))
         self.session.route("GET", wiki("Carolina_Wren"), FakeResponse(503))
         self.service()
-        opened = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        opened = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual((opened["description"], opened["descriptionPending"]), (None, True))
-        late = await self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Carolina Wren")
+        late = await self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Carolina Wren")
         self.assertEqual(late, {"species": "Carolina Wren", "scientific": SCIENTIFIC, "description": None, "descriptionSource": None})
         self.assertEqual((len(self.connection.results), self.connection.errors), (1, []))
-        resting = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        resting = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual((resting["description"], resting["descriptionPending"]), (None, False), "nothing is coming during the rest")
 
         del self.hass.data[DOMAIN]["species_descriptions"]  # the service is not running at all
-        result = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        result = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual((result["description"], result["descriptionSource"], result["descriptionPending"]), (None, None, False))
-        await self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Carolina Wren")
+        await self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Carolina Wren")
         self.assertEqual(self.connection.errors, [("not_ready", "Species descriptions are not set up")])
 
     async def test_a_species_with_no_article_is_final_at_once_on_the_next_sheet(self) -> None:
@@ -629,27 +629,27 @@ class SpeciesSheetTests(WebsocketTestCase):
         self.session.route("GET", wiki("Thryothorus_ludovicianus"), FakeResponse(404))
         self.session.route("GET", wiki("Carolina_Wren"), FakeResponse(404))
         self.service()
-        await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
-        await self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Carolina Wren")
-        result = await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Carolina Wren")
+        await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
+        await self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Carolina Wren")
+        result = await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Carolina Wren")
         self.assertEqual((result["description"], result["descriptionPending"]), (None, False))
 
     async def test_the_late_request_gives_up_cleanly_when_the_lookup_is_too_slow(self) -> None:
         self.session.route("GET", wiki("Thryothorus_ludovicianus"), Gated(asyncio.Event(), 200, summary()))  # never answers
         self.service()
         with mock.patch.object(descriptions, "ASK_WAIT_S", 0.05):
-            late = await self.call(websocket_module.ws_species_description, type="kestrel/species/description", species="Carolina Wren")
+            late = await self.call(websocket_module.ws_species_description, type="watcher/species/description", species="Carolina Wren")
         self.assertEqual(late, {"species": "Carolina Wren", "scientific": SCIENTIFIC, "description": None, "descriptionSource": None})
         self.assertEqual(self.connection.errors, [])
 
     def test_the_late_request_takes_a_species_name_of_a_sensible_length_only(self) -> None:
         schema = websocket_module.ws_species_description.ws_schema
-        self.assertEqual(schema({"id": 1, "type": "kestrel/species/description", "species": "Carolina Wren"})["species"], "Carolina Wren")
+        self.assertEqual(schema({"id": 1, "type": "watcher/species/description", "species": "Carolina Wren"})["species"], "Carolina Wren")
         for bad in ("", "x" * 101, 5, None):
             with self.assertRaises(vol.Invalid, msg=bad):
-                schema({"id": 1, "type": "kestrel/species/description", "species": bad})
+                schema({"id": 1, "type": "watcher/species/description", "species": bad})
         with self.assertRaises(vol.Invalid):
-            schema({"id": 1, "type": "kestrel/species/description"})
+            schema({"id": 1, "type": "watcher/species/description"})
 
     def test_the_command_is_registered(self) -> None:
         registered: list[object] = []
@@ -659,9 +659,9 @@ class SpeciesSheetTests(WebsocketTestCase):
         self.assertIn(websocket_module.ws_species_description, registered)
 
     async def test_a_species_the_plugin_does_not_know_is_not_found(self) -> None:
-        self.plugin["species/Unicorn"] = KestrelApiError("Not found", status=404)
+        self.plugin["species/Unicorn"] = WatcherApiError("Not found", status=404)
         self.service()
-        await self.call(websocket_module.ws_species_detail, type="kestrel/species/detail", species="Unicorn")
+        await self.call(websocket_module.ws_species_detail, type="watcher/species/detail", species="Unicorn")
         self.assertEqual(self.connection.errors, [("not_found", "Not found")])
         self.assertEqual(self.session.calls, [], "Wikipedia is not asked about a species nobody has seen")
 

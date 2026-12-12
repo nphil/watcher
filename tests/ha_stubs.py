@@ -1,7 +1,7 @@
-"""Stand-ins for the parts of Home Assistant that the Kestrel integration imports.
+"""Stand-ins for the parts of Home Assistant that the Watcher integration imports.
 
 Importing this module installs the stubs and then loads the REAL integration modules
-(announced, coordinator, event, websocket_api) under the package name `kestrel_pkg`, so the
+(announced, coordinator, event, websocket_api) under the package name `watcher_pkg`, so the
 tests exercise the shipped code without a Home Assistant install. Only the plugin client and
 the entity helpers are replaced by simple fakes.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import enum
 import json
 import importlib
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
-INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "kestrel"
+INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "watcher"
 DISK: dict[str, object] = {}  # stands in for Home Assistant's .storage directory
 NOTIFICATIONS: list[dict] = []  # what the integration put in Home Assistant's notification list
 DISMISSED: list[str] = []  # the notification ids it took out of that list again
@@ -217,7 +218,7 @@ class FakeFileResponse(FakeWebResponse):
         self.path = path
 
 
-class KestrelApiError(Exception):
+class WatcherApiError(Exception):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
@@ -257,7 +258,7 @@ def _websocket_command(schema: dict) -> object:
 
 
 class _FlowBase:
-    """Just enough of Home Assistant's flow classes to run Kestrel's own form logic."""
+    """Just enough of Home Assistant's flow classes to run Watcher's own form logic."""
 
     hass: object = None
 
@@ -304,6 +305,7 @@ def _install_stubs() -> None:
     _module(
         "homeassistant.config_entries",
         ConfigEntry=type("ConfigEntry", (), {}),
+        ConfigEntryState=enum.Enum("ConfigEntryState", "LOADED NOT_LOADED"),
         ConfigFlow=_FlowBase,
         ConfigFlowResult=dict,
         OptionsFlowWithReload=_FlowBase,
@@ -333,6 +335,9 @@ def _install_stubs() -> None:
         async_sign_path=lambda hass, path, expiry, refresh_token_id=None: f"{path}?authSig=FAKE",
     )
     _module("homeassistant.helpers")
+    # Only the takeover from Kestrel (migration.py) uses the registries; tests/ha runs it for real.
+    _module("homeassistant.helpers.device_registry")
+    _module("homeassistant.helpers.entity_registry")
     _module("homeassistant.helpers.entity_platform", AddEntitiesCallback=type("AddEntitiesCallback", (), {}))
     _module(
         "homeassistant.helpers.update_coordinator",
@@ -358,33 +363,33 @@ def _install_stubs() -> None:
         ClientSession=object,
         web=web,
     )
-    package = types.ModuleType("kestrel_pkg")
+    package = types.ModuleType("watcher_pkg")
     package.__path__ = [str(INTEGRATION)]  # the real files, so relative imports resolve
-    sys.modules["kestrel_pkg"] = package
-    _module("kestrel_pkg.client", KestrelApiError=KestrelApiError, KestrelClient=object)
+    sys.modules["watcher_pkg"] = package
+    _module("watcher_pkg.client", WatcherApiError=WatcherApiError, WatcherClient=object)
     _module(
-        "kestrel_pkg.entity",
+        "watcher_pkg.entity",
         camera_slug=lambda camera: str(camera["id"]),
         device_info=lambda coordinator: {},
     )
 
 
 _install_stubs()
-announced_module = importlib.import_module("kestrel_pkg.announced")
-coordinator_module = importlib.import_module("kestrel_pkg.coordinator")
-event_module = importlib.import_module("kestrel_pkg.event")
-websocket_module = importlib.import_module("kestrel_pkg.websocket_api")
-const_module = importlib.import_module("kestrel_pkg.const")
-audio_module = importlib.import_module("kestrel_pkg.audio")
-media_module = importlib.import_module("kestrel_pkg.media")
-config_flow_module = importlib.import_module("kestrel_pkg.config_flow")
-reference_module = importlib.import_module("kestrel_pkg.reference_sounds")
-reference_photos_module = importlib.import_module("kestrel_pkg.reference_photos")
-diagnostics_module = importlib.import_module("kestrel_pkg.diagnostics")
+announced_module = importlib.import_module("watcher_pkg.announced")
+coordinator_module = importlib.import_module("watcher_pkg.coordinator")
+event_module = importlib.import_module("watcher_pkg.event")
+websocket_module = importlib.import_module("watcher_pkg.websocket_api")
+const_module = importlib.import_module("watcher_pkg.const")
+audio_module = importlib.import_module("watcher_pkg.audio")
+media_module = importlib.import_module("watcher_pkg.media")
+config_flow_module = importlib.import_module("watcher_pkg.config_flow")
+reference_module = importlib.import_module("watcher_pkg.reference_sounds")
+reference_photos_module = importlib.import_module("watcher_pkg.reference_photos")
+diagnostics_module = importlib.import_module("watcher_pkg.diagnostics")
 
 FRONT = {"id": "55", "name": "Front Door Camera"}
 BACK = {"id": "88", "name": "Backyard Camera"}
-STORAGE_KEY = "kestrel.announced.E1"
+STORAGE_KEY = "watcher.announced.E1"
 
 
 def seen(visit_id: str, species: str, *, grp: str = "mammal", camera: dict = FRONT, **extra: object) -> dict:
@@ -410,7 +415,7 @@ def fired_ids(entity: CoordinatorEntity) -> list[str]:
 
 
 class BatchDelivery:
-    """Hands batches to entities the way KestrelCoordinator._publish does."""
+    """Hands batches to entities the way WatcherCoordinator._publish does."""
 
     def __init__(self, announced: object) -> None:
         self.announced = announced
@@ -450,9 +455,9 @@ def new_announced(entry_id: str = "E1") -> object:
     return announced_module.AnnouncedVisits(HomeAssistant(), entry_id)
 
 
-def new_coordinator(script: list, hass: HomeAssistant | None = None) -> coordinator_module.KestrelCoordinator:
+def new_coordinator(script: list, hass: HomeAssistant | None = None) -> coordinator_module.WatcherCoordinator:
     entry = types.SimpleNamespace(entry_id="E1", options={})
-    coordinator = coordinator_module.KestrelCoordinator(hass or HomeAssistant(), entry, FakeClient(script))
+    coordinator = coordinator_module.WatcherCoordinator(hass or HomeAssistant(), entry, FakeClient(script))
     coordinator._replace_cameras([FRONT, BACK])
     return coordinator
 
@@ -461,7 +466,7 @@ def attach(coordinator: object, *entities: CoordinatorEntity) -> None:
     coordinator.listeners.extend(entity._handle_coordinator_update for entity in entities)
 
 
-async def run_poll_loop(coordinator: coordinator_module.KestrelCoordinator) -> None:
+async def run_poll_loop(coordinator: coordinator_module.WatcherCoordinator) -> None:
     try:
         await coordinator._async_poll_events()
     except asyncio.CancelledError:

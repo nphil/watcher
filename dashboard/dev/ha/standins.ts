@@ -1,4 +1,4 @@
-/* Copied from lucent-ha dev/ha-standins.ts (MIT, same owner) and trimmed for the Kestrel harness. */
+/* Copied from lucent-ha dev/ha-standins.ts (MIT, same owner) and trimmed for the Watcher harness. */
 /** The few Home Assistant elements the toolkit relies on being there, small and honest:
  *   <ha-icon icon="mdi:camera">  how the toolkit draws `mdi:` icons. Sized ONLY by `--mdc-icon-size` (24px), like the real one; its
  *                                host is inline, so width/height set on it do nothing (they do nothing in Home Assistant either).

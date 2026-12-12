@@ -36,7 +36,7 @@ CLIP = "2026/10/cyanocitta_cristata_36p_20261002T133155Z.opus"
 
 
 def link(kind: str, detection_id: int) -> str:
-    return f"/api/kestrel/media/{kind}/{detection_id}?authSig=FAKE"
+    return f"/api/watcher/media/{kind}/{detection_id}?authSig=FAKE"
 
 
 def heard(visit_id: str, detection_id: int, clip: object = CLIP) -> dict:
@@ -107,9 +107,9 @@ class RecordingTestCase(unittest.IsolatedAsyncioTestCase):
         return [url for _, url, _ in self.session.calls if url.startswith(BIRDNET)]
 
     async def visits(self) -> list[dict]:
-        """What the panel gets from kestrel/visits."""
+        """What the panel gets from watcher/visits."""
         self.connection.results.clear()
-        await websocket_module.ws_visits(self.hass, self.connection, {"id": 1, "type": "kestrel/visits"})
+        await websocket_module.ws_visits(self.hass, self.connection, {"id": 1, "type": "watcher/visits"})
         self.assertEqual(self.connection.errors, [])
         return self.connection.results[-1]["items"]
 
@@ -207,7 +207,7 @@ class LiveEventTests(RecordingTestCase):
     async def test_a_pushed_visit_gets_the_same_treatment(self) -> None:
         self.birdnet(360, FakeResponse(206))
         self.birdnet(14711, FakeResponse(404))
-        await websocket_module.ws_subscribe(self.hass, self.connection, {"id": 7, "type": "kestrel/subscribe"})
+        await websocket_module.ws_subscribe(self.hass, self.connection, {"id": 7, "type": "watcher/subscribe"})
         batch = [
             {"type": "visit_new", "visit": heard("good", 360)},
             {"type": "visit_new", "visit": heard("purged", 14711)},

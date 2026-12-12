@@ -1,4 +1,4 @@
-// The one subscription to Kestrel's reports that every dashboard card shares (src/push.ts).
+// The one subscription to Watcher's reports that every dashboard card shares (src/push.ts).
 // Node runs the TypeScript files as they are:  cd dashboard && npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -16,7 +16,7 @@ function fakeConnection({ failFirst = 0, hold = false } = {}) {
     removeEventListener(type, listener) { if (type === "ready") readyListeners.delete(listener); },
     async subscribeMessage(callback, message, options) {
       attempts += 1;
-      if (attempts <= failFirst) throw new Error("Kestrel is not loaded yet");
+      if (attempts <= failFirst) throw new Error("Watcher is not loaded yet");
       if (hold) await gate;
       const entry = { callback, message, options, live: true };
       subscriptions.push(entry);
@@ -54,7 +54,7 @@ async function scenario(t, body) {
   }
 }
 
-test("any number of cards share one subscription to Kestrel", async (t) => {
+test("any number of cards share one subscription to Watcher", async (t) => {
   await scenario(t, async (listen) => {
     const ha = fakeConnection();
     listen(ha.hass, () => undefined);
@@ -63,7 +63,7 @@ test("any number of cards share one subscription to Kestrel", async (t) => {
     await settled();
     assert.equal(ha.attempts, 1);
     assert.equal(ha.subscriptions.length, 1);
-    assert.deepEqual(ha.subscriptions[0].message, { type: "kestrel/subscribe" });
+    assert.deepEqual(ha.subscriptions[0].message, { type: "watcher/subscribe" });
     assert.deepEqual(ha.subscriptions[0].options, { resubscribe: false });
   });
 });
@@ -154,7 +154,7 @@ test("a card that comes back after all had left subscribes again", async (t) => 
   });
 });
 
-test("while Kestrel does not answer, the subscription is tried again every minute", async (t) => {
+test("while Watcher does not answer, the subscription is tried again every minute", async (t) => {
   await scenario(t, async (listen, tick) => {
     const ha = fakeConnection({ failFirst: 2 });
     listen(ha.hass, () => undefined);

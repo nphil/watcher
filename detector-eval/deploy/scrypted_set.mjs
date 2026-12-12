@@ -1,4 +1,4 @@
-// Sets ONE Scrypted device setting and appends old -> new to /data/home/Kestrel/docs/detector-changes.md (revert log).
+// Sets ONE Scrypted device setting and appends old -> new to /data/home/Watcher/docs/detector-changes.md (revert log).
 //   node deploy/scrypted_set.mjs <deviceId> <settingKey> <value|json> [note]
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import { connectScryptedClient } from '@scrypted/client';
@@ -15,6 +15,6 @@ let value = raw; try { value = JSON.parse(raw); } catch {}
 const old = cur.value;
 await d.putSetting(key, value);
 const line = `| ${new Date().toISOString()} | ${d.name} (${id}) | \`${key}\` | \`${JSON.stringify(old)}\` | \`${JSON.stringify(value)}\` | ${note || ''} |\n`;
-fs.appendFileSync('/data/home/Kestrel/docs/detector-changes.md', line);
+fs.appendFileSync('/data/home/Watcher/docs/detector-changes.md', line);
 console.log('set', d.name, key, JSON.stringify(old), '->', JSON.stringify(value));
 sdk.disconnect(); setTimeout(() => process.exit(0), 300);

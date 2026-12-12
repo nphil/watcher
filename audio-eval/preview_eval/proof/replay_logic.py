@@ -9,7 +9,7 @@ from kestrel_audio.codec import SR
 from kestrel_audio.loudness import fade, loudness_clean, normalize
 from kestrel_audio.verify import Candidate, Reference, SourceChoice, choose
 
-R = '/data/home/Kestrel/audio-eval/data/preview-eval/results/'; W = '/data/home/Kestrel/audio-eval/data/preview-eval/work/'
+R = '/data/home/Watcher/audio-eval/data/preview-eval/results/'; W = '/data/home/Watcher/audio-eval/data/preview-eval/work/'
 segs = json.load(open(R + 'segments.json')); sel = json.load(open(R + 'seg_selection.json'))
 rows = json.load(open(R + 'seg_metrics.json')); picks = json.load(open(R + 'seg_picks.json'))
 by = {}

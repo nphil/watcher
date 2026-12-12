@@ -1,4 +1,4 @@
-"""Teach the wildlife classifier from Kestrel corrections, and install it only if it wins.
+"""Teach the wildlife classifier from Watcher corrections, and install it only if it wins.
 
 Only the final layer (one row of weights per species) is retrained; the 300 M-parameter
 image backbone stays exactly as trained on iNaturalist. Each corrected or confirmed crop
@@ -13,11 +13,11 @@ Two gates must both pass before anything is installed:
      first-guess accuracy drops by no more than --max-drop.
 
 Sources (pick one):
-  --plugin http://192.168.1.69:11080/endpoint/@nphil/kestrel/public/  (+ --key-file)
+  --plugin http://192.168.1.69:11080/endpoint/@nphil/watcher/public/  (+ --key-file)
   --export-json corrections.json --media-root <dir that the item paths are relative to>
 
 --install copies the new model into Scrypted's ONNX plugin (keeping model.onnx.prev for
-rollback), reloads that plugin, and tells Kestrel the retrain happened.
+rollback), reloads that plugin, and tells Watcher the retrain happened.
 """
 from __future__ import annotations
 
@@ -52,14 +52,14 @@ class Source:
     def get(self, path: str) -> bytes:
         if self.media_root is not None:
             return (self.media_root / path).read_bytes()
-        req = urllib.request.Request(self.plugin.rstrip("/") + "/" + path, headers={"X-Kestrel-Key": self.key})
+        req = urllib.request.Request(self.plugin.rstrip("/") + "/" + path, headers={"X-Watcher-Key": self.key})
         return urllib.request.urlopen(req, timeout=60).read()
 
     def post(self, path: str, body: dict) -> None:
         if self.plugin is None:
             return
         req = urllib.request.Request(self.plugin.rstrip("/") + "/" + path, data=json.dumps(body).encode(),
-                                     headers={"X-Kestrel-Key": self.key, "Content-Type": "application/json"})
+                                     headers={"X-Watcher-Key": self.key, "Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=60).read()
 
 
@@ -124,7 +124,7 @@ def main() -> None:
     ap.add_argument("--species", type=Path, default=HERE / "species/atlanta.json")
     ap.add_argument("--name", default="wildlife-atlanta", help="model name under dist/ (and the staged folder)")
     ap.add_argument("--plugin")
-    ap.add_argument("--key-file", type=Path, default=Path("/data/home/Kestrel/.kestrel-key"))
+    ap.add_argument("--key-file", type=Path, default=Path("/data/home/Watcher/.watcher-key"))
     ap.add_argument("--export-json", type=Path)
     ap.add_argument("--media-root", type=Path)
     ap.add_argument("--testset", type=Path, default=HERE / "data/testset", help="gate set (make_testset.py output)")

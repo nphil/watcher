@@ -1,4 +1,4 @@
-"""Kestrel's endless loops must not hold up Home Assistant's startup.
+"""Watcher's endless loops must not hold up Home Assistant's startup.
 
 Home Assistant waits, after it has set integrations up, for every ordinary task created meanwhile (up to its 300 s
 bootstrap timeout). The event long poll never ends, and the BirdNET-Go species-map request can sit for 30 s, so both

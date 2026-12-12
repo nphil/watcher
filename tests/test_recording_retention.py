@@ -16,7 +16,7 @@ import unittest
 import voluptuous as vol
 from ha_stubs import NOTIFICATIONS, SESSION, FakeResponse, FakeSession, HomeAssistant, const_module, websocket_module
 
-retention_module = importlib.import_module("kestrel_pkg.recording_retention")
+retention_module = importlib.import_module("watcher_pkg.recording_retention")
 API = f"{const_module.BIRDNET_GO_INTERNAL_URL}/api/v2"
 TOKEN = "tok3n-AbCdEfGh12345678=="
 GB = 1_000_000_000
@@ -137,14 +137,14 @@ class RecordingRetentionTests(unittest.IsolatedAsyncioTestCase):
     async def read(self, *, admin: bool = True) -> FakeConnection:
         connection = FakeConnection(admin=admin)
         await websocket_module.ws_recording_retention_get(
-            self.hass, connection, {"id": 4, "type": "kestrel/recording_retention/get"}
+            self.hass, connection, {"id": 4, "type": "watcher/recording_retention/get"}
         )
         return connection
 
     async def set_keep(self, keep: object, *, admin: bool = True) -> FakeConnection:
         connection = FakeConnection(admin=admin)
         await websocket_module.ws_recording_retention_set(
-            self.hass, connection, {"id": 5, "type": "kestrel/recording_retention/set", "keep": keep}
+            self.hass, connection, {"id": 5, "type": "watcher/recording_retention/set", "keep": keep}
         )
         return connection
 
@@ -345,10 +345,10 @@ class RecordingRetentionTests(unittest.IsolatedAsyncioTestCase):
     def test_the_command_takes_one_of_the_four_choices(self) -> None:
         schema = websocket_module.ws_recording_retention_set.ws_schema
         for good in ("30", "60", "90", "space"):
-            schema({"id": 1, "type": "kestrel/recording_retention/set", "keep": good})
+            schema({"id": 1, "type": "watcher/recording_retention/set", "keep": good})
         for bad in ({}, {"keep": 30}, {"keep": "45"}, {"keep": "off"}):
             with self.assertRaises(vol.Invalid):
-                schema({"id": 1, "type": "kestrel/recording_retention/set", **bad})
+                schema({"id": 1, "type": "watcher/recording_retention/set", **bad})
 
     async def test_only_an_administrator_may_change_it(self) -> None:
         connection = await self.set_keep("60", admin=False)
@@ -398,7 +398,7 @@ class RecordingRetentionTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_guard_switches_a_time_limit_to_until_space_runs_low_when_the_folder_is_full_and_says_so(self) -> None:
         self.birdnet.retention().update(maxAge="90d")
         self.share = (28 * GB, 30 * GB)
-        with self.assertLogs("kestrel_pkg.recording_retention", "WARNING") as logged:
+        with self.assertLogs("watcher_pkg.recording_retention", "WARNING") as logged:
             self.assertTrue(await retention_module.async_guard(self.hass))
         self.assertIn("93% full", logged.output[0])
         self.assertEqual(self.birdnet.retention()["policy"], "usage")
@@ -439,14 +439,14 @@ class RecordingRetentionTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_guard_does_not_claim_a_switch_birdnet_go_refused(self) -> None:
         self.share = (29 * GB, 30 * GB)
         self.birdnet.refuse_writes = True
-        with self.assertLogs("kestrel_pkg.recording_retention", "WARNING"):
+        with self.assertLogs("watcher_pkg.recording_retention", "WARNING"):
             self.assertFalse(await retention_module.async_guard(self.hass))
         self.assertEqual(NOTIFICATIONS, [])
         self.assertEqual(self.birdnet.retention()["policy"], "age")
 
     async def test_after_the_guard_has_switched_the_next_run_does_nothing_more(self) -> None:
         self.share = (29 * GB, 30 * GB)
-        with self.assertLogs("kestrel_pkg.recording_retention", "WARNING"):
+        with self.assertLogs("watcher_pkg.recording_retention", "WARNING"):
             self.assertTrue(await retention_module.async_guard(self.hass))
         self.assertFalse(await retention_module.async_guard(self.hass))
         self.assertEqual(len(self.birdnet.writes()), 1)

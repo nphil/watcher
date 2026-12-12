@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { isConfirmableSpecies } from '../src/seen.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -20,8 +20,8 @@ const held = { allowed: false, reason: 'camera_off' };
 const media = { snapshotFile: '/s.jpg', cropFile: '/c.jpg' };
 
 async function withStore(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-alert-review-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-alert-review-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     try { await run(store); } finally { store.close(); await rm(directory, { recursive: true, force: true }); }
 }
 const queue = (store, cameraId) => store.listReview({ cameraId, now: NOW }).map(item => item.id);

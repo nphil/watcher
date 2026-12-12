@@ -6,7 +6,7 @@ import { signatureRejected, signedLinkExpired } from "../src/recovery.ts";
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const NOW = Date.UTC(2026, 9, 2, 12, 0, 0);
-const link = (claims, path = "/api/kestrel/media/species_ref/Antrostomus%20carolinensis") =>
+const link = (claims, path = "/api/watcher/media/species_ref/Antrostomus%20carolinensis") =>
   `${path}?authSig=${b64url({ alg: "HS256", typ: "JWT" })}.${b64url(claims)}.signature`;
 const at = (seconds) => Math.floor(NOW / 1000) + seconds;
 

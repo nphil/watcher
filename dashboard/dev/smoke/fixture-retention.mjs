@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bird recordings: the "Bird recordings" section of Settings.
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-retention.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-retention (OUT=... changes it). The numbers come from dev/harness.ts: a 30 GB share with
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-retention (OUT=... changes it). The numbers come from dev/harness.ts: a 30 GB share with
 // 4.2 GB in it, kept for 30 days, 12 recordings kept (`recordings=60|90|space|off|other|full|unknown|fail`, `retentionfail=1`, `admin=0`, `latency=ms` are harness settings).
 //   (1) the section: "4.2 GB of 30 GB used · 14% full", the kept line, two controls (a set time / until space runs low; 30, 60, 90 days), the plain words, the small print
 //   (2) a longer time saves at once and shows "Saving…" while it does; it is still 60 days when the sheet is closed and opened again
@@ -10,17 +10,17 @@
 //   (5) a failing save keeps the old choice and says nothing was changed; a non-administrator sees the numbers and disabled controls
 //   (6) 92% full: the warning, the integration's refusal of a time limit, and "Until space runs low" asking first
 //   (7) nothing removed / a custom rule: neither choice marked; space unreadable: one quiet line; BirdNET-Go not answering: an error with a way to retry
-process.env.OUT ??= "/tmp/kestrel-retention";
+process.env.OUT ??= "/tmp/watcher-retention";
 const { runSmoke } = await import("./lib/fixture.mjs");
 
 const read = (deep) => {
-  const box = deep(window.__panelRoot(), "kestrel-recording-retention")[0];
+  const box = deep(window.__panelRoot(), "watcher-recording-retention")[0];
   const root = box?.shadowRoot;
   if (!root) return null;
   const t = (node) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
   const confirm = root.querySelector(".confirm");
-  const state = root.querySelector("kestrel-lu-state");
-  const controls = [...root.querySelectorAll("kestrel-lu-segmented")];
+  const state = root.querySelector("watcher-lu-state");
+  const controls = [...root.querySelectorAll("watcher-lu-segmented")];
   return {
     summary: t(root.querySelector(".summary")),
     unknown: t(root.querySelector(".unknown")),
@@ -31,10 +31,10 @@ const read = (deep) => {
     about: [...root.querySelectorAll(".about")].filter((n) => !n.closest(".confirm")).map(t),
     warning: t(root.querySelector(".warning")),
     problem: t(root.querySelector(".problem")),
-    saving: root.querySelector("kestrel-lu-chip")?.label ?? "",
+    saving: root.querySelector("watcher-lu-chip")?.label ?? "",
     notes: [...root.querySelectorAll(".note")].map(t).filter(Boolean),
     state: state ? { heading: state.heading ?? "", message: state.message ?? "", kind: state.kind } : null,
-    confirm: confirm ? { ask: t(confirm.querySelector(".ask")), about: t(confirm.querySelector(".about")), buttons: [...confirm.querySelectorAll("kestrel-lu-button")].map((b) => b.label), safeFocused: root.activeElement?.classList.contains("keep") === true } : null,
+    confirm: confirm ? { ask: t(confirm.querySelector(".ask")), about: t(confirm.querySelector(".about")), buttons: [...confirm.querySelectorAll("watcher-lu-button")].map((b) => b.label), safeFocused: root.activeElement?.classList.contains("keep") === true } : null,
     wider: box.scrollWidth - box.clientWidth,
     overflow: document.documentElement.scrollWidth - innerWidth,
   };
@@ -42,15 +42,15 @@ const read = (deep) => {
 
 await runSmoke("fixture-retention", async (fx) => {
   const until = (test, timeout = 8000) => fx.poll(async () => { const v = await fx.ev(read); return v && test(v) ? v : null; }, { timeout });
-  const toSection = async () => { await fx.page.locator("kestrel-recording-retention").first().scrollIntoViewIfNeeded(); await fx.settle(450); };
+  const toSection = async () => { await fx.page.locator("watcher-recording-retention").first().scrollIntoViewIfNeeded(); await fx.settle(450); };
   // Harness settings stay for the tab (see dev/harness.ts), so each opening says all of them.
   const openSettings = async (changes = {}) => {
-    await fx.open(`/kestrel/live?${new URLSearchParams({ admin: "1", retentionfail: "0", recordings: "30", latency: "60", ...changes })}`);
-    await fx.page.locator("kestrel-lu-button[label='Settings']").first().click();
+    await fx.open(`/watcher/live?${new URLSearchParams({ admin: "1", retentionfail: "0", recordings: "30", latency: "60", ...changes })}`);
+    await fx.page.locator("watcher-lu-button[label='Settings']").first().click();
     return until((v) => v.summary || v.unknown || v.state?.kind === "error", 12000);
   };
-  const choose = (name) => fx.page.locator(`kestrel-recording-retention >> role=radio[name="${name}"]`).click();
-  const button = (name) => fx.page.locator(`kestrel-recording-retention >> role=button[name="${name}"]`).click();
+  const choose = (name) => fx.page.locator(`watcher-recording-retention >> role=radio[name="${name}"]`).click();
+  const button = (name) => fx.page.locator(`watcher-recording-retention >> role=button[name="${name}"]`).click();
   const days = (v) => v?.controls[1]?.value;
 
   // ---- (1) the section ----------------------------------------------------------------------------------------------------------
@@ -63,7 +63,7 @@ await runSmoke("fixture-retention", async (fx) => {
   await fx.check("(1) two controls: a set time (chosen) or until space runs low; then 30, 60, 90 days (30 chosen)", JSON.stringify(v.controls.map((c) => [c.label, c.options, c.value])) === JSON.stringify([["Keep recordings", ["For a set time", "Until space runs low"], "time"], ["For how long", ["30 days", "60 days", "90 days"], "30"]]), JSON.stringify(v.controls));
   await fx.check("(1) no option label is cut off", v.controls.every((c) => c.cut.length === 0), JSON.stringify(v.controls.map((c) => c.cut)));
   await fx.check("(1) the plain words: oldest first, kept recordings never", v.about[0] === "30 days. Recordings older than 30 days are removed, oldest first. Recordings you keep are never removed.", v.about[0]);
-  await fx.check("(1) the guard is explained under a time limit", /^If the storage reaches 90% full, Kestrel switches to “Until space runs low” by itself/.test(v.about[1] ?? ""), v.about[1]);
+  await fx.check("(1) the guard is explained under a time limit", /^If the storage reaches 90% full, Watcher switches to “Until space runs low” by itself/.test(v.about[1] ?? ""), v.about[1]);
   await fx.check("(1) the small print says how often it tidies up", v.notes.join(" | ") === "BirdNET-Go tidies up every 15 minutes and always leaves at least 10 recordings of each species.", v.notes.join(" | "));
   await fx.check("(1) nothing to flag: no warning, error, question or saving chip", !v.warning && !v.problem && !v.saving && !v.confirm, JSON.stringify([v.warning, v.problem, v.saving, v.confirm]));
   await fx.check("(1) nothing sticks out sideways", v.wider <= 0 && v.overflow <= 0, `${v.wider}px / ${v.overflow}px`);
@@ -78,7 +78,7 @@ await runSmoke("fixture-retention", async (fx) => {
   v = await until((now) => !now.saving);
   await fx.check("(2) a longer time asks nothing: 60 days now, the words follow", !v.confirm && days(v) === "60" && v.about[0].startsWith("60 days. Recordings older than 60 days are removed, oldest first."), `${days(v)} / ${v.about[0]}`);
   await fx.key("Escape");
-  await fx.page.locator("kestrel-lu-button[label='Settings']").first().click();
+  await fx.page.locator("watcher-lu-button[label='Settings']").first().click();
   v = await until((now) => now.summary && days(now) === "60");
   await fx.check("(2) closed and opened again, it still says 60 days (read back from the server)", days(v) === "60", String(days(v)));
 
@@ -128,7 +128,7 @@ await runSmoke("fixture-retention", async (fx) => {
   await toSection();
   v = await fx.ev(read);
   await fx.check("(6) 92% full: the meter is in the warning colour and says so", v.summary === "27.6 GB of 30 GB used · 92% full" && v.meter?.near === true && v.meter.width === "92%", JSON.stringify([v.summary, v.meter]));
-  await fx.check("(6) under a time limit the warning says Kestrel switches by itself, and replaces the general note", v.warning === "The storage is 92% full. Kestrel switches to “Until space runs low” as soon as it next checks." && v.about.length === 1, `${v.warning} / ${v.about.length} notes`);
+  await fx.check("(6) under a time limit the warning says Watcher switches by itself, and replaces the general note", v.warning === "The storage is 92% full. Watcher switches to “Until space runs low” as soon as it next checks." && v.about.length === 1, `${v.warning} / ${v.about.length} notes`);
   await fx.shot("full");
   await choose("60 days");
   v = await until((now) => now.problem);
@@ -147,9 +147,9 @@ await runSmoke("fixture-retention", async (fx) => {
     if (setting === "off") { await toSection(); await fx.shot("off"); }
   }
   v = await openSettings({ recordings: "unknown" });
-  await fx.check("(7) space that can't be read: one quiet line, no meter, the choice still works", v.unknown === "Kestrel can't tell how much storage the recordings use right now." && !v.summary && !v.meter && v.controls.length === 2 && v.controls.every((c) => !c.disabled), JSON.stringify([v.unknown, v.meter]));
+  await fx.check("(7) space that can't be read: one quiet line, no meter, the choice still works", v.unknown === "Watcher can't tell how much storage the recordings use right now." && !v.summary && !v.meter && v.controls.length === 2 && v.controls.every((c) => !c.disabled), JSON.stringify([v.unknown, v.meter]));
   v = await openSettings({ recordings: "fail" });
-  await fx.check("(7) BirdNET-Go not answering: an error that says so, with a way to retry", v.state?.kind === "error" && v.state.heading === "Couldn't read the recording settings" && v.state.message === "Kestrel couldn't reach BirdNET-Go." && v.controls.length === 0, JSON.stringify(v.state));
+  await fx.check("(7) BirdNET-Go not answering: an error that says so, with a way to retry", v.state?.kind === "error" && v.state.heading === "Couldn't read the recording settings" && v.state.message === "Watcher couldn't reach BirdNET-Go." && v.controls.length === 0, JSON.stringify(v.state));
   await toSection();
   await fx.shot("unreachable");
 });

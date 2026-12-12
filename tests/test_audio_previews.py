@@ -34,8 +34,8 @@ KEY = "test-audio-key-0123456789"
 BIRDNET = "http://db21ed7f-birdnet-go:8080"
 DOMAIN = const_module.DOMAIN
 SIGNAL = const_module.SIGNAL_EVENTS
-PREVIEW = "/api/kestrel/media/birdnet_preview/360?authSig=FAKE"
-ORIGINAL = "/api/kestrel/media/birdnet_audio/360?authSig=FAKE"
+PREVIEW = "/api/watcher/media/birdnet_preview/360?authSig=FAKE"
+ORIGINAL = "/api/watcher/media/birdnet_audio/360?authSig=FAKE"
 
 
 def call(visit_id: str, detection_id: int, *, species: str = "Carolina Wren", age_ms: int = 1000, **extra: object) -> dict:
@@ -198,7 +198,7 @@ class PayloadTests(AudioTestCase):
     async def test_while_the_service_is_down_payloads_carry_originals_and_the_outage_is_logged_once(self) -> None:
         self.info_route(360, aiohttp.ClientError("connection refused"))
         self.info_route(361, aiohttp.ClientError("connection refused"))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING") as logs:
+        with self.assertLogs("watcher_pkg.audio", level="WARNING") as logs:
             await self.previews.async_prefetch(call("h1", 360))
             await self.previews.async_prefetch(call("h2", 361))
         self.assertEqual(len(logs.records), 1)
@@ -218,7 +218,7 @@ class PayloadTests(AudioTestCase):
 
     async def test_a_rejected_key_counts_as_unusable_not_as_a_missing_preview(self) -> None:
         self.info_route(360, FakeResponse(401, {"error": "unauthorized"}))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             await self.previews.async_prefetch(call("h1", 360))
         self.assertNotIn("audioInfo", self.sign(call("h1", 360)))
 
@@ -300,7 +300,7 @@ class SubmissionTests(AudioTestCase):
     async def test_an_unreachable_service_drops_the_job_and_keeps_playing_originals(self) -> None:
         self.serve_original()
         self.job_route(aiohttp.ClientError("connection refused"))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             self.previews.async_start()
             async_dispatcher_send(self.hass, SIGNAL, [event("visit_new", call("h1", 360))])
             await settle()
@@ -433,7 +433,7 @@ class BackfillTests(AudioTestCase):
         self.serve_original(2)
         self.job_route(aiohttp.ClientError("connection refused"))
         self.session.route("GET", f"{URL}/v1/stats", FakeResponse(200, {"queue": {"depth": 0}}))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             with self.assertRaises(audio_module.AudioServiceError):
                 await self.previews._backfill_once()
 
@@ -510,7 +510,7 @@ class ReliabilityTests(AudioTestCase):
         self.session.route("GET", f"{URL}/healthz", FakeResponse(200, {"ok": True}))
         self.session.route("GET", f"{URL}/v1/stats", FakeResponse(401, {"error": "unauthorized"}))
         with mock.patch.object(audio_module, "_HEALTH_INTERVAL", 0.01):
-            with self.assertLogs("kestrel_pkg.audio", level="WARNING") as logs:
+            with self.assertLogs("watcher_pkg.audio", level="WARNING") as logs:
                 with self.assertRaises(TimeoutError):
                     await asyncio.wait_for(self.previews._wait_until_reachable(), 0.1)
         self.assertEqual(self.session.calls_to("GET", f"{URL}/healthz"), [])
@@ -539,7 +539,7 @@ class ReliabilityTests(AudioTestCase):
     async def test_one_stalled_lookup_marks_the_service_down_so_later_requests_do_not_wait(self) -> None:
         self.info_route(360, FakeResponse(200, hang=True))
         with mock.patch.object(audio_module, "_PREFETCH_TIMEOUT", 0.05):
-            with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+            with self.assertLogs("watcher_pkg.audio", level="WARNING"):
                 await self.previews.async_prefetch(call("h1", 360))
         self.assertIs(self.previews._reachable, False)
         calls_before = len(self.session.calls)
@@ -550,7 +550,7 @@ class ReliabilityTests(AudioTestCase):
         visit = call("h1", 360)
         self.serve_original()
         self.job_route(aiohttp.ClientError("connection refused"), FakeResponse(202, {"state": "pending"}))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             self.previews.async_start()
             async_dispatcher_send(self.hass, SIGNAL, [event("visit_new", visit)])
             await settle()
@@ -734,7 +734,7 @@ class SpeciesListTests(AudioTestCase):
         self.take_list()
         self.serve_list()
         await self.previews._send_species()
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             self.previews._mark_unreachable("test")  # it may come back with an empty data folder
         await self.previews._send_species()
         self.assertEqual(len(self.puts()), 2)
@@ -758,7 +758,7 @@ class SpeciesListTests(AudioTestCase):
     async def test_the_service_being_down_is_an_error_for_the_loop_to_retry_not_a_crash(self) -> None:
         self.serve_list()
         self.take_list(aiohttp.ClientError("connection refused"))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"), self.assertRaises(audio_module.AudioServiceError):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"), self.assertRaises(audio_module.AudioServiceError):
             await self.previews._send_species()
         self.take_list()
         await self.previews._send_species()
@@ -786,7 +786,7 @@ class DiagnosticsTests(AudioTestCase):
 
     async def test_diagnostics_say_so_when_the_service_cannot_be_reached(self) -> None:
         self.session.route("GET", f"{URL}/v1/stats", aiohttp.ClientError("connection refused"))
-        with self.assertLogs("kestrel_pkg.audio", level="WARNING"):
+        with self.assertLogs("watcher_pkg.audio", level="WARNING"):
             diagnostics = await self.previews.async_diagnostics()
         self.assertIn("error", diagnostics["stats"])
         self.assertIs(diagnostics["reachable"], False)

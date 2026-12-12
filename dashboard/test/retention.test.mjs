@@ -74,11 +74,11 @@ test("each choice says in plain words what happens: oldest go first, kept record
   assert.match(space.text, /85% full, the oldest are removed first/);
   assert.match(space.text, /Recordings you keep are never removed\./);
   assert.equal(keepAbout(state({ keep: "off" }), "off").lead, "Nothing is removed.");
-  assert.match(keepAbout(state({ keep: "other" }), "other").text, /rule that Kestrel doesn't offer/);
+  assert.match(keepAbout(state({ keep: "other" }), "other").text, /rule that Watcher doesn't offer/);
 });
 
 test("a time limit says what keeps it from filling the storage", () => {
-  assert.match(guardNote(state()), /reaches 90% full, Kestrel switches to “Until space runs low” by itself/);
+  assert.match(guardNote(state()), /reaches 90% full, Watcher switches to “Until space runs low” by itself/);
   assert.match(guardNote(state({ guardPercent: 95 })), /reaches 95% full/);
 });
 
@@ -86,7 +86,7 @@ test("a nearly full storage is flagged, with what happens next for the way recor
   assert.equal(spaceWarning(state(), "30"), null);
   assert.equal(spaceWarning(state({ storage: null }), "30"), null);
   assert.equal(spaceWarning(state({ storage: { usedBytes: 26.9 * GB, totalBytes: 30 * GB } }), "30"), null);
-  assert.match(spaceWarning(state({ storage: full }), "60"), /^The storage is 92% full\. Kestrel switches to “Until space runs low” as soon as it next checks\.$/);
+  assert.match(spaceWarning(state({ storage: full }), "60"), /^The storage is 92% full\. Watcher switches to “Until space runs low” as soon as it next checks\.$/);
   assert.match(spaceWarning(state({ storage: full }), "space"), /^The storage is 92% full\. BirdNET-Go removes the oldest recordings first, but never ones you've kept\.$/);
   assert.equal(spaceWarning(state({ storage: full }), "off"), "The storage is 92% full.");
 });
@@ -130,17 +130,17 @@ test("a failed change says why in a sentence, and an administrator-only refusal 
   assert.equal(birdnetFailure({ code: "unauthorized", message: "unauthorized" }), "Only a Home Assistant administrator can change this.");
   assert.equal(birdnetFailure({ code: "invalid_format", message: "The recording storage is 92% full, so a time limit can't be set right now" }), "The recording storage is 92% full, so a time limit can't be set right now.");
   assert.equal(birdnetFailure(new Error("BirdNET-Go did not keep the change.")), "BirdNET-Go did not keep the change.");
-  for (const nothing of [null, undefined, "boom", new Error("  ")]) assert.equal(birdnetFailure(nothing), "Kestrel couldn't reach BirdNET-Go.");
+  for (const nothing of [null, undefined, "boom", new Error("  ")]) assert.equal(birdnetFailure(nothing), "Watcher couldn't reach BirdNET-Go.");
 });
 
 test("reading and saving go through the two server commands and come back read the same way", async () => {
   const sent = [];
   const hass = { callWS: async (message) => { sent.push(message); return answer({ keep: message.keep ?? "30", canChange: 1 }); } };
   const read = await api.retention(hass);
-  assert.deepEqual(sent[0], { type: "kestrel/recording_retention/get" });
+  assert.deepEqual(sent[0], { type: "watcher/recording_retention/get" });
   assert.equal(read.keep, "30");
   assert.equal(read.canChange, false, "only a real true lets the person change it");
   const saved = await api.setRetention(hass, "space");
-  assert.deepEqual(sent[1], { type: "kestrel/recording_retention/set", keep: "space" });
+  assert.deepEqual(sent[1], { type: "watcher/recording_retention/set", keep: "space" });
   assert.equal(saved.keep, "space");
 });

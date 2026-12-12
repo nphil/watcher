@@ -9,14 +9,14 @@ export type VisitKind = 'seen' | 'heard';
 export type VisitGroup = 'bird' | 'mammal' | 'other' | 'unknown';
 export type VisitStatus = 'auto' | 'learned' | 'corrected' | 'confirmed' | 'not_animal' | 'unknown';
 export type ClipState = 'pending' | 'ready' | 'none' | 'deleted';
-// Where a ready clip came from: the Events Recorder plugin's own clip, or a clip Kestrel cut from the NVR's continuous recording.
+// Where a ready clip came from: the Events Recorder plugin's own clip, or a clip Watcher cut from the NVR's continuous recording.
 export type ClipSource = 'events' | 'nvr';
 // Who deleted a clip on purpose: `user` through clips/delete, `retention` in the nightly removal of the clips of visits nobody confirmed.
 export type ClipDeletedBy = 'user' | 'retention';
 // Visits nobody has confirmed: they still carry the model's own guess (a person's confirm or correction ends that).
 const UNCONFIRMED_SQL = "status IN ('auto','learned')";
 
-// How sure Kestrel is about a heard call (heard.ts): Likely may be announced and counts toward the species list,
+// How sure Watcher is about a heard call (heard.ts): Likely may be announced and counts toward the species list,
 // Possible is kept quietly (stored and listed, not counted), Check goes to the review queue.
 export type Tier = 'likely' | 'possible' | 'check';
 // `models_agree`: both BirdNET-Go models named this species. `birdnet_unlikely`: BirdNET-Go itself tagged the call as probably not a real call.
@@ -119,7 +119,7 @@ export interface VisitMeta {
     // was found (the default for the clip's source is used then).
     clipOffsetMs?: number | null;
     clipAlignedAt?: number | null;
-    // Whether the clip file is Kestrel's own copy (in the clip store) rather than another plugin's file, and its size.
+    // Whether the clip file is Watcher's own copy (in the clip store) rather than another plugin's file, and its size.
     clipKept?: boolean;
     clipBytes?: number | null;
     clipDeletedBy?: ClipDeletedBy | null;
@@ -184,7 +184,7 @@ export interface PurgeResult {
     remainingHeard: number;
 }
 
-// One BirdNET-Go detection as Kestrel kept it (table heard_calls). `visitId` stays null while the call waits for the
+// One BirdNET-Go detection as Watcher kept it (table heard_calls). `visitId` stays null while the call waits for the
 // other model's opinion, and for a call that made no visit of its own.
 export interface HeardCallInput {
     cameraId: string;
@@ -360,7 +360,7 @@ const SPECIES_ROWS_SQL = `status NOT IN ('not_animal','unknown') AND species NOT
 interface SpeciesRow { species: string; grp: VisitGroup; kind: VisitKind; started_at: number; camera_id: string }
 interface HighlightRow { id: string; species: string; grp: VisitGroup; kind: VisitKind; started_at: number }
 
-// What the species list says about one species (see KestrelStore.speciesList).
+// What the species list says about one species (see WatcherStore.speciesList).
 interface SpeciesEntry {
     species: string; grp: VisitGroup; seen: boolean; heard: boolean; first: number; last: number;
     count30d: number; hasPhoto: boolean; cameras: Record<string, number>; hours: number[]; newThisYear: boolean;
@@ -415,7 +415,7 @@ export interface Highlight {
 export interface Highlights { period: SpeciesPeriod; kind: HighlightKind; latest: Highlight | null; top: Highlight | null; rare: Highlight | null }
 
 // What the species sheet shows beyond a species' list entry. The description comes from Wikipedia and is filled in by the Home
-// Assistant integration, the only part of Kestrel that talks to the internet; the plugin leaves both description fields null.
+// Assistant integration, the only part of Watcher that talks to the internet; the plugin leaves both description fields null.
 export interface SpeciesInsights {
     perDay: number[]; perDayFrom: string;
     firstAt: number | null; lastAt: number | null;
@@ -458,7 +458,7 @@ function recentDayKeys(at: number, count: number): string[] {
     return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1, day - (count - 1 - i))).toISOString().slice(0, 10));
 }
 
-export class KestrelStore {
+export class WatcherStore {
     readonly db: DatabaseSync;
     private readonly dbPath: string;
     private readonly recordDetectorCheckStatement: StatementSync;
@@ -633,12 +633,12 @@ export class KestrelStore {
         const visitColumns = new Set((this.db.prepare('PRAGMA table_info(visits)').all() as { name: string }[]).map(column => column.name));
         if (!visitColumns.has('birdnet_detection_id')) this.db.exec('ALTER TABLE visits ADD COLUMN birdnet_detection_id INTEGER');
         if (!visitColumns.has('birdnet_clip')) this.db.exec('ALTER TABLE visits ADD COLUMN birdnet_clip TEXT');
-        // One-time migration: heard visits now carry how sure Kestrel is about them (`tier`, see heard.ts). A NULL tier
+        // One-time migration: heard visits now carry how sure Watcher is about them (`tier`, see heard.ts). A NULL tier
         // means "not rated" -- every older visit and every camera visit -- and counts exactly as before.
         if (!visitColumns.has('tier')) this.db.exec('ALTER TABLE visits ADD COLUMN tier TEXT');
         this.db.exec('CREATE INDEX IF NOT EXISTS visits_tier ON visits(tier, started_at DESC)');
         // One-time migration: where a ready clip came from (NULL = recorded before this existed = Events Recorder), whether the file is
-        // Kestrel's own copy in the clip store (`clip_kept`, with its size) and who deleted a deleted clip ('user' for clips/delete, 'retention' for the nightly removal of clips nobody confirmed).
+        // Watcher's own copy in the clip store (`clip_kept`, with its size) and who deleted a deleted clip ('user' for clips/delete, 'retention' for the nightly removal of clips nobody confirmed).
         if (!visitColumns.has('clip_source')) this.db.exec('ALTER TABLE visits ADD COLUMN clip_source TEXT');
         if (!visitColumns.has('clip_kept')) this.db.exec('ALTER TABLE visits ADD COLUMN clip_kept INTEGER NOT NULL DEFAULT 0');
         if (!visitColumns.has('clip_bytes')) this.db.exec('ALTER TABLE visits ADD COLUMN clip_bytes INTEGER');
@@ -994,7 +994,7 @@ export class KestrelStore {
             || !!this.db.prepare('SELECT 1 FROM known_species WHERE species=?').get(species);
     }
 
-    // --- Heard calls: every BirdNET-Go detection Kestrel received, as the models said it (heard.ts decides what it means) ---
+    // --- Heard calls: every BirdNET-Go detection Watcher received, as the models said it (heard.ts decides what it means) ---
 
     // Keeps one call. A message delivered twice (same microphone, species, model and second) is kept once; the repeat
     // returns undefined.
@@ -1178,7 +1178,7 @@ export class KestrelStore {
     }
 
     // Sets what a visit's clip is. A ready clip says where it came from (`source`), the wall-clock moment its first frame was recorded
-    // (`startAt`, null when that cannot be told) and whether the file is Kestrel's own copy (`kept`, with its size); every other state
+    // (`startAt`, null when that cannot be told) and whether the file is Watcher's own copy (`kept`, with its size); every other state
     // clears all of that. `deletedBy` records who deleted the clip on purpose (a person, or the retention of unconfirmed clips). A deleted
     // clip has nothing left to draw the detection boxes on, so its track goes with it.
     setClip(id: string, state: ClipState, file: string | null, details: { source?: ClipSource; startAt?: number | null; kept?: boolean; bytes?: number | null; deletedBy?: ClipDeletedBy } = {}): void {
@@ -1201,7 +1201,7 @@ export class KestrelStore {
         if (state === 'deleted') this.deleteTrack(id);
     }
 
-    // A ready clip whose file was another plugin's now has Kestrel's own copy: serve that one from now on.
+    // A ready clip whose file was another plugin's now has Watcher's own copy: serve that one from now on.
     markClipKept(id: string, file: string, bytes: number): void {
         this.db.prepare("UPDATE visits SET clip_file=?,clip_kept=1,clip_bytes=?,updated_at=? WHERE id=? AND clip_state='ready'").run(file, bytes, Date.now(), id);
     }
@@ -1212,7 +1212,7 @@ export class KestrelStore {
         this.db.prepare("UPDATE visits SET clip_offset_ms=?,clip_aligned_at=?,updated_at=? WHERE id=? AND clip_state='ready'").run(offsetMs, at, Date.now(), id);
     }
 
-    // Seen visits whose ready clip has not been looked at yet and can be: the clip's start is known, its file is there (Kestrel's own copy, or
+    // Seen visits whose ready clip has not been looked at yet and can be: the clip's start is known, its file is there (Watcher's own copy, or
     // another plugin's file that still exists) and the visit kept at least ALIGN_MIN_SAMPLES detection events. Started at or after `since`,
     // newest first, at most `limit`.
     listUnaligned(since: number, limit: number): RawVisit[] {
@@ -1321,7 +1321,7 @@ export class KestrelStore {
         return Number(row.n);
     }
 
-    // Ready clips that are still another plugin's file (not yet copied into Kestrel's clip store), newest first.
+    // Ready clips that are still another plugin's file (not yet copied into Watcher's clip store), newest first.
     listUnkeptReadyClips(limit = 20): RawVisit[] {
         return this.db.prepare("SELECT * FROM visits WHERE clip_state='ready' AND clip_kept=0 ORDER BY started_at DESC LIMIT ?").all(limit) as unknown as RawVisit[];
     }
@@ -1331,7 +1331,7 @@ export class KestrelStore {
         return this.db.prepare("SELECT id,clip_file FROM visits WHERE clip_state='ready' AND id>? ORDER BY id LIMIT ?").all(afterId, limit) as { id: string; clip_file: string | null }[];
     }
 
-    // What Kestrel's own clip store holds (ready clips with Kestrel's own copy), optionally only visits started before `olderThan`.
+    // What Watcher's own clip store holds (ready clips with Watcher's own copy), optionally only visits started before `olderThan`.
     // `notAnimal` is visits marked "not an animal" or "can't tell"; `unconfirmed` is visits still carrying the model's own guess.
     clipStorage(olderThan?: number): { count: number; bytes: number; oldestAt: number | null; byReason: { notAnimal: { count: number; bytes: number }; unconfirmed: { count: number; bytes: number } } } {
         const row = this.db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(clip_bytes),0) AS bytes, MIN(started_at) AS oldest,
@@ -1361,7 +1361,7 @@ export class KestrelStore {
         return this.db.prepare("SELECT * FROM visits WHERE clip_state='ready' AND started_at<? ORDER BY started_at").all(olderThan) as unknown as RawVisit[];
     }
 
-    // Kestrel's own copies of the clips of visits nobody has confirmed that started before `cutoff`: what the nightly retention deletes.
+    // Watcher's own copies of the clips of visits nobody has confirmed that started before `cutoff`: what the nightly retention deletes.
     // The same visits and clips as the `unconfirmed` figure of clipStorage.
     clipsUnconfirmedBefore(cutoff: number): RawVisit[] {
         return this.db.prepare(`SELECT * FROM visits WHERE clip_state='ready' AND clip_kept=1 AND ${UNCONFIRMED_SQL} AND started_at<? ORDER BY started_at`).all(cutoff) as unknown as RawVisit[];
@@ -1870,7 +1870,7 @@ export class KestrelStore {
                 const path = directory + '/' + entry.name;
                 if (entry.isDirectory()) await walk(path);
                 else if (entry.isFile()) {
-                    // Kestrel's own kept clips are exempt from the budget: not counted, and never deleted here (only a clip delete removes them: see ClipKeeper).
+                    // Watcher's own kept clips are exempt from the budget: not counted, and never deleted here (only a clip delete removes them: see ClipKeeper).
                     if (this.db.prepare('SELECT 1 FROM visits WHERE clip_kept=1 AND clip_file=? LIMIT 1').get(path)) continue;
                     const info = await fs.stat(path).catch(() => undefined);
                     if (!info) continue;

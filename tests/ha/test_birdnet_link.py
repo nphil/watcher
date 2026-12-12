@@ -8,17 +8,17 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.kestrel import birdnet_link
-from custom_components.kestrel.birdnet_link import (
+from custom_components.watcher import birdnet_link
+from custom_components.watcher.birdnet_link import (
     API_CHANGED,
-    NOT_REACHING_KESTREL,
+    NOT_REACHING_WATCHER,
     OK,
     UNREACHABLE,
     BirdnetLink,
     judge,
 )
-from custom_components.kestrel.client import KestrelApiError
-from custom_components.kestrel.const import DOMAIN
+from custom_components.watcher.client import WatcherApiError
+from custom_components.watcher.const import DOMAIN
 
 NOW = datetime(2026, 11, 25, 22, 0, tzinfo=timezone.utc)
 CONFIG = {"csrfToken": "abcdefgh12345678"}
@@ -50,25 +50,25 @@ def test_a_fresh_detection_gets_time_to_arrive() -> None:
 
 def test_detections_not_reaching_the_plugin() -> None:
     verdict = judge(recent(20), CONFIG, health(180), NOW)
-    assert verdict.reason == NOT_REACHING_KESTREL
+    assert verdict.reason == NOT_REACHING_WATCHER
     assert verdict.problem
 
 
 def test_plugin_that_never_received_anything_while_birdnet_detects() -> None:
-    assert judge(recent(20), CONFIG, health(None), NOW).reason == NOT_REACHING_KESTREL
+    assert judge(recent(20), CONFIG, health(None), NOW).reason == NOT_REACHING_WATCHER
 
 
 def test_plugin_down_is_not_blamed_on_birdnet() -> None:
     """The plugin's own outage is the connection sensor's job; the link judges only what it can see."""
-    assert judge(recent(20), CONFIG, KestrelApiError("Could not reach the Kestrel plugin"), NOW).reason == OK
+    assert judge(recent(20), CONFIG, WatcherApiError("Could not reach the Watcher plugin"), NOW).reason == OK
 
 
 def test_birdnet_unreachable() -> None:
-    assert judge(KestrelApiError("Could not reach BirdNET-Go"), CONFIG, health(5), NOW).reason == UNREACHABLE
+    assert judge(WatcherApiError("Could not reach BirdNET-Go"), CONFIG, health(5), NOW).reason == UNREACHABLE
 
 
 def test_birdnet_endpoint_gone() -> None:
-    err = KestrelApiError("BirdNET-Go refused the request (HTTP 404)", status=404)
+    err = WatcherApiError("BirdNET-Go refused the request (HTTP 404)", status=404)
     assert judge(err, CONFIG, health(5), NOW).reason == API_CHANGED
 
 
@@ -90,7 +90,7 @@ async def test_issue_raised_after_three_bad_checks_and_cleared(hass: HomeAssista
     client.async_request.return_value = health(5)
     link = BirdnetLink(hass, client)
     issues = ir.async_get(hass)
-    down = AsyncMock(side_effect=KestrelApiError("Could not reach BirdNET-Go"))
+    down = AsyncMock(side_effect=WatcherApiError("Could not reach BirdNET-Go"))
 
     with patch.object(birdnet_link.birdnet_api, "async_request", down):
         for _ in range(2):

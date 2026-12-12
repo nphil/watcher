@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Who took a reference photo: the one caption line under it, on the species sheet and on the heard-visit page.
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-photo-credit.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-photo-credit (OUT=... changes it). The fixture server answers the signed
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-photo-credit (OUT=... changes it). The fixture server answers the signed
 // `reference-info/<slug>` links (dev/serve.mjs): Common Raccoon -> iNaturalist credit, Blue Jay -> Wikipedia (no photographer), House Finch -> 204,
 // Tufted Titmouse -> 500.
 //   (1) Common Raccoon and Blue Jay: the exact caption text, the source name is a link (new tab, noopener noreferrer), polite status, directly under the
@@ -11,23 +11,23 @@
 //   (3) the species changes under the open sheet: the caption goes at once, the next one arrives, and an answer that is late for the first species
 //       is ignored; coming back to a species asks nothing again
 //   (4) the heard visit page (Common Raccoon): the same caption under the hero picture
-process.env.OUT ??= "/tmp/kestrel-photo-credit";
+process.env.OUT ??= "/tmp/watcher-photo-credit";
 const { runSmoke, MEDIA_PATH } = await import("./lib/fixture.mjs");
 
 const RACCOON = "Photo · Jane Birder · CC BY-NC · iNaturalist";
 const BLUE_JAY = "Photo · CC BY-SA 4.0 · Wikipedia";
-const sheetUrl = (name) => `/kestrel/wildlife?s=${encodeURIComponent(name)}`;
+const sheetUrl = (name) => `/watcher/wildlife?s=${encodeURIComponent(name)}`;
 
 /** The species sheet's picture, chip and caption: what they say and where they are. Text is whitespace-normalised. */
 const readSheet = (deep) => {
-  const host = deep(document, "kestrel-species-sheet")[0];
+  const host = deep(document, "watcher-species-sheet")[0];
   const sheet = host?.shadowRoot;
   const photo = sheet?.querySelector(".photo");
   if (!photo) return null;
   const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
-  const image = photo.querySelector("kestrel-lu-image");
+  const image = photo.querySelector("watcher-lu-image");
   const caption = photo.querySelector(".credit");
-  const chip = photo.querySelector("kestrel-lu-chip.chip");
+  const chip = photo.querySelector("watcher-lu-chip.chip");
   const link = caption?.querySelector("a") ?? null;
   const style = caption ? getComputedStyle(caption) : null;
   return {
@@ -53,9 +53,9 @@ const readVisit = (deep) => {
   if (!hero) return null;
   const media = hero.querySelector(".hero-media");
   const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
-  const image = media.querySelector("kestrel-lu-image");
+  const image = media.querySelector("watcher-lu-image");
   const caption = hero.querySelector(".credit");
-  const chip = hero.querySelector("kestrel-lu-chip.snapshot-chip");
+  const chip = hero.querySelector("watcher-lu-chip.snapshot-chip");
   const link = caption?.querySelector("a") ?? null;
   return {
     hero: rect(hero), image: image ? rect(image) : null, chip: chip ? chip.getAttribute("label") : null,
@@ -76,7 +76,7 @@ await runSmoke("fixture-photo-credit", async (fx) => {
     return shown;
   };
   /** Changes the species under the open sheet, the way Back or a link does: the address changes and the panel is told. */
-  const switchTo = (name) => fx.page.evaluate((to) => { history.pushState(null, "", `/kestrel/wildlife?s=${encodeURIComponent(to)}`); window.dispatchEvent(new Event("location-changed")); }, name);
+  const switchTo = (name) => fx.page.evaluate((to) => { history.pushState(null, "", `/watcher/wildlife?s=${encodeURIComponent(to)}`); window.dispatchEvent(new Event("location-changed")); }, name);
   const layout = async (label, s) => {
     const c = s.caption;
     await fx.check(`${label}: the caption is not cut off, wraps long words and the page does not scroll sideways`, !c.clipped && c.wrap === "anywhere" && s.pageOverflow <= 0 && c.left >= s.hero.left - 0.5 && c.right <= s.hero.right + 0.5 && c.left >= 0 && c.right <= s.viewport.w, `clipped ${c.clipped}; wrap ${c.wrap}; page ${s.pageOverflow}; caption ${Math.round(c.left)}..${Math.round(c.right)} in hero ${Math.round(s.hero.left)}..${Math.round(s.hero.right)}`);
@@ -153,7 +153,7 @@ await runSmoke("fixture-photo-credit", async (fx) => {
   await fx.page.unroute(`**${MEDIA_PATH}reference-info/common-raccoon*`);
 
   // ---- (4) the heard visit page --------------------------------------------------------------------------------------------------------------
-  await fx.open("/kestrel/visit?v=fixture-heard-1");
+  await fx.open("/watcher/visit?v=fixture-heard-1");
   const visit = await fx.poll(async () => { const v = await fx.ev(readVisit); return v?.caption ? v : null; }, { timeout: 8000 });
   await fx.check("(4) the heard visit page shows the same caption under the hero picture", visit?.caption.text === RACCOON && visit.caption.role === "status" && visit.caption.inMedia && visit.caption.top >= visit.image.bottom - 0.5 && visit.caption.top - visit.image.bottom <= 12, visit ? `${visit.caption.text}; gap ${(visit.caption.top - visit.image.bottom).toFixed(1)}px` : "no caption");
   await fx.check("(4) visit page: the link is iNaturalist's photo page, new tab, noopener noreferrer", visit?.caption.link?.href === "https://www.inaturalist.org/photos/123" && visit.caption.link.target === "_blank" && /noopener/.test(visit.caption.link.rel) && /noreferrer/.test(visit.caption.link.rel), JSON.stringify(visit?.caption.link));

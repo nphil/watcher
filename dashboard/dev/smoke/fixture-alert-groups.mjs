@@ -2,20 +2,20 @@
 // "Review camera alerts", the obvious visits as groups: one uncertain card first, a "Probably not animals" group and a "Probably real animals" group
 // that are each accepted with one tap, a visit taken out of a group, a group answer undone, and a save that fails halfway.
 //   taskset -c 0-4,8-12 nice -n 15 node dev/smoke/fixture-alert-groups.mjs [--size 390x844] [--theme flat-light]
-// Needs `node dev/build.mjs` first. Screenshots go to /tmp/kestrel-alert-groups (OUT=... changes it). The visits come from dev/harness.ts (`?alerts=groups`).
-process.env.OUT ??= "/tmp/kestrel-alert-groups";
+// Needs `node dev/build.mjs` first. Screenshots go to /tmp/watcher-alert-groups (OUT=... changes it). The visits come from dev/harness.ts (`?alerts=groups`).
+process.env.OUT ??= "/tmp/watcher-alert-groups";
 const { runSmoke } = await import("./lib/fixture.mjs");
 
 const read = (deep) => {
-  const card = deep(window.__panelRoot(), "kestrel-alert-review").find((el) => window.__shown(el));
+  const card = deep(window.__panelRoot(), "watcher-alert-review").find((el) => window.__shown(el));
   if (!card) return null;
   const inside = card.shadowRoot;
   const text = (node) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
   const label = (el) => el.label ?? el.getAttribute("label") ?? "";
   return {
     who: text(inside.querySelector(".who strong")),
-    groups: [...inside.querySelectorAll(".group")].map((g) => ({ title: text(g.querySelector("h4")), why: text(g.querySelector(".why")), thumbs: g.querySelectorAll(".thumb").length, out: g.querySelectorAll(".thumb.out").length, button: label(g.querySelector("kestrel-lu-button")) })),
-    chips: [...inside.querySelectorAll("kestrel-lu-chip")].map(label),
+    groups: [...inside.querySelectorAll(".group")].map((g) => ({ title: text(g.querySelector("h4")), why: text(g.querySelector(".why")), thumbs: g.querySelectorAll(".thumb").length, out: g.querySelectorAll(".thumb.out").length, button: label(g.querySelector("watcher-lu-button")) })),
+    chips: [...inside.querySelectorAll("watcher-lu-chip")].map(label),
     overflow: document.documentElement.scrollWidth - innerWidth,
   };
 };
@@ -24,9 +24,9 @@ await runSmoke("fixture-alert-groups", async (fx) => {
   const { page } = fx;
   const state = () => fx.ev(read);
   const until = (test) => fx.poll(async () => { const s = await state(); return s && test(s) ? s : null; }, { timeout: 6000 });
-  const toast = () => fx.ev((deep) => deep(document, "kestrel-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
-  await fx.open("/kestrel/insights?alerts=groups");
-  await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "kestrel-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
+  const toast = () => fx.ev((deep) => deep(document, "watcher-lu-toast, [role=status]").map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
+  await fx.open("/watcher/insights?alerts=groups");
+  await fx.poll(() => fx.ev((deep) => deep(window.__panelRoot(), "watcher-lu-button").some((b) => (b.label ?? "") === "Review camera alerts" && window.__shown(b))), { timeout: 12000 });
   await page.getByRole("button", { name: "Review camera alerts" }).first().click({ timeout: 5000 });
 
   let s = await until((x) => x.who === "Eastern Gray Squirrel");
@@ -37,7 +37,7 @@ await runSmoke("fixture-alert-groups", async (fx) => {
   await fx.shot("groups");
 
   // Taking a visit out of a group leaves it for a card of its own.
-  await page.locator("kestrel-alert-review .group").first().locator(".thumb").first().click({ timeout: 5000 });
+  await page.locator("watcher-alert-review .group").first().locator(".thumb").first().click({ timeout: 5000 });
   s = await until((x) => x.groups[0]?.title === "Probably not animals · 2");
   await fx.check("a tap on a picture takes it out of the group", !!s, JSON.stringify(s?.groups.map((g) => g.title)));
   await fx.check("and the card count grows", s.chips.includes("2 to go"), JSON.stringify(s.chips));

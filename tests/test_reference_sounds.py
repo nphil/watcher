@@ -380,7 +380,7 @@ class LookupTests(ReferenceTestCase):
         await service.async_lookup("mystery warbler")
         self.assertEqual(self.network_calls(), asked)
         await service.async_stop()
-        self.assertIn("mystery warbler", DISK["kestrel.reference_sounds"]["entries"])
+        self.assertIn("mystery warbler", DISK["watcher.reference_sounds"]["entries"])
 
     async def test_a_known_species_with_no_sound_is_also_a_remembered_none(self) -> None:
         self.route_inat(inat_taxon(1, SCIENTIFIC, "Carolina Wren"), [inat_observation(1, 10)], {10: None})
@@ -401,7 +401,7 @@ class LookupTests(ReferenceTestCase):
         self.clock += 40
         self.assertEqual((await service.async_lookup("Carolina Wren"))["state"], "ready", "tried again, and it works now")
         await service.async_stop()
-        self.assertEqual(list(DISK["kestrel.reference_sounds"]["entries"]), ["carolina wren"], "the failure was never written down")
+        self.assertEqual(list(DISK["watcher.reference_sounds"]["entries"]), ["carolina wren"], "the failure was never written down")
 
     async def test_a_lookup_that_runs_out_of_time_is_unavailable_too(self) -> None:
         async def never(name: str) -> object:
@@ -437,7 +437,7 @@ class LookupTests(ReferenceTestCase):
         good = ref.Clip(id="xc-5", kind="song", label="Song", source="xeno-canto", credit="Jane", licence="CC0", quality="A", seconds=30,
                         page="https://xeno-canto.org/5", audio="https://xeno-canto.org/5/download", ext="mp3")
         entry = {"name": "Good Bird", "scientific": None, "checked": T0, "xc": True, "clips": [good.to_json()]}
-        DISK["kestrel.reference_sounds"] = {"entries": {
+        DISK["watcher.reference_sounds"] = {"entries": {
             "good bird": entry,
             "wrong key": entry,
             "bad host": {**entry, "name": "Bad Host", "clips": [{**good.to_json(), "audio": "https://evil.example/5/download"}]},
@@ -652,7 +652,7 @@ class AudioFileTests(ReferenceTestCase):
         await service.async_stop()
         await service.async_remove()
         self.assertFalse(service.audio_dir.exists())
-        self.assertNotIn("kestrel.reference_sounds", DISK)
+        self.assertNotIn("watcher.reference_sounds", DISK)
 
 
 # ---- what the panel is told and what the media route serves ----------------------------------------------------------
@@ -674,7 +674,7 @@ class Connection:
 
 class WebsocketTests(ReferenceTestCase):
     def ask(self, species: str = "Carolina Wren") -> dict:
-        return {"id": 5, "type": "kestrel/species/reference", "species": species}
+        return {"id": 5, "type": "watcher/species/reference", "species": species}
 
     async def test_every_clip_gets_a_signed_link_and_the_sources_address_stays_on_the_server(self) -> None:
         self.route_carolina_wren()
@@ -685,7 +685,7 @@ class WebsocketTests(ReferenceTestCase):
         self.assertEqual((identifier, result["state"], result["scientific"]), (5, "ready", SCIENTIFIC))
         self.assertEqual(
             [clip["url"] for clip in result["clips"]],
-            ["/api/kestrel/media/species_sound/inat-11?authSig=FAKE", "/api/kestrel/media/species_sound/inat-12?authSig=FAKE"],
+            ["/api/watcher/media/species_sound/inat-11?authSig=FAKE", "/api/watcher/media/species_sound/inat-12?authSig=FAKE"],
         )
         self.assertEqual(sorted(result["clips"][0]), sorted(
             ["id", "kind", "label", "source", "sourceName", "credit", "licence", "quality", "seconds", "page", "url"]))
@@ -709,7 +709,7 @@ class WebsocketTests(ReferenceTestCase):
         with mock.patch.object(service, "async_lookup", side_effect=RuntimeError("boom")), self.assertLogs(websocket_module.__name__, "ERROR"):
             connection = Connection()
             await websocket_module.ws_species_reference(self.hass, connection, self.ask())
-        self.assertEqual(connection.errors, [(5, "unknown_error", "Kestrel request failed")])
+        self.assertEqual(connection.errors, [(5, "unknown_error", "Watcher request failed")])
 
     def test_the_species_must_be_a_name_of_a_sensible_length(self) -> None:
         schema = websocket_module.ws_species_reference.ws_schema
@@ -721,7 +721,7 @@ class WebsocketTests(ReferenceTestCase):
 
 class MediaRouteTests(ReferenceTestCase):
     def view(self) -> object:
-        return media_module.KestrelMediaView(self.hass)
+        return media_module.WatcherMediaView(self.hass)
 
     def request(self) -> types.SimpleNamespace:
         return types.SimpleNamespace(headers={})

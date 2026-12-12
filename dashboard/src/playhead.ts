@@ -5,7 +5,7 @@ export interface PlayingMedia { currentSrc?: string; src?: string; currentTime: 
 export function audioPath(src: string | null | undefined): string {
   if (!src) return "";
   try {
-    return new URL(src, "http://kestrel.invalid").pathname;
+    return new URL(src, "http://watcher.invalid").pathname;
   } catch {
     return "";
   }

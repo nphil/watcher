@@ -12,9 +12,9 @@ import importlib
 import types
 import unittest
 
-from ha_stubs import SESSION, FakeResponse, FakeSession, HomeAssistant, KestrelApiError, const_module, websocket_module
+from ha_stubs import SESSION, FakeResponse, FakeSession, HomeAssistant, WatcherApiError, const_module, websocket_module
 
-recording_keep = importlib.import_module("kestrel_pkg.recording_keep")
+recording_keep = importlib.import_module("watcher_pkg.recording_keep")
 DOMAIN = const_module.DOMAIN
 API = f"{const_module.BIRDNET_GO_INTERNAL_URL}/api/v2"
 TOKEN = "tok3n-AbCdEfGh12345678=="
@@ -107,14 +107,14 @@ class KeepRecordingTests(unittest.IsolatedAsyncioTestCase):
     async def get(self, *, admin: bool = True, visit_id: str = "h1") -> FakeConnection:
         connection = FakeConnection(admin=admin)
         await websocket_module.ws_recording_keep_get(
-            self.hass, connection, {"id": 4, "type": "kestrel/recording/keep/get", "visit_id": visit_id}
+            self.hass, connection, {"id": 4, "type": "watcher/recording/keep/get", "visit_id": visit_id}
         )
         return connection
 
     async def set(self, keep: bool, *, admin: bool = True, visit_id: str = "h1") -> FakeConnection:
         connection = FakeConnection(admin=admin)
         await websocket_module.ws_recording_keep_set(
-            self.hass, connection, {"id": 5, "type": "kestrel/recording/keep/set", "visit_id": visit_id, "keep": keep}
+            self.hass, connection, {"id": 5, "type": "watcher/recording/keep/set", "visit_id": visit_id, "keep": keep}
         )
         return connection
 
@@ -248,7 +248,7 @@ class KeepRecordingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([code for _, code, _ in connection.errors], ["api_error"])
 
     async def test_a_visit_the_plugin_does_not_know_is_its_own_error(self) -> None:
-        self.visit = KestrelApiError("nope", status=404)
+        self.visit = WatcherApiError("nope", status=404)
         connection = await self.get()
         self.assertEqual([code for _, code, _ in connection.errors], ["not_found"])
         self.assertEqual(self.birdnet.calls, [])
@@ -260,11 +260,11 @@ class KeepRecordingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_command_schemas_demand_a_visit_and_a_real_boolean(self) -> None:
         schema = websocket_module.ws_recording_keep_set.ws_schema
-        schema({"id": 1, "type": "kestrel/recording/keep/set", "visit_id": "h1", "keep": True})
+        schema({"id": 1, "type": "watcher/recording/keep/set", "visit_id": "h1", "keep": True})
         for bad in ({"visit_id": "h1"}, {"keep": True}, {"visit_id": "h1", "keep": "yes"}):
             with self.assertRaises(Exception):
-                schema({"id": 1, "type": "kestrel/recording/keep/set", **bad})
-        websocket_module.ws_recording_keep_get.ws_schema({"id": 1, "type": "kestrel/recording/keep/get", "visit_id": "h1"})
+                schema({"id": 1, "type": "watcher/recording/keep/set", **bad})
+        websocket_module.ws_recording_keep_get.ws_schema({"id": 1, "type": "watcher/recording/keep/get", "visit_id": "h1"})
 
 
 if __name__ == "__main__":

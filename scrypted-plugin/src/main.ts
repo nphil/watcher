@@ -26,7 +26,7 @@ import { commonnessFor } from './seasonal';
 import { SEASONAL_PRIOR } from './seasonal-prior';
 import { KeyedQueue, SameMomentTracker, UNIDENTIFIED_ANIMAL, decideSeenAlert, decideSeenCommit, findEventsRecorderClip, isConfirmableSpecies, isSeenAlertMode, mergeSeenDetection, normalizedTime } from './seen';
 import type { SeenAlertMode } from './seen';
-import { ALIGN_MIN_SAMPLES, KestrelStore, UNBOUND_REVISION, parseHighlightKind, parseSpeciesPeriod, type ClipSource, type EventItem, type EventsResponse, type PurgeResult, type Visit, type VisitGroup, type VisitKind, type VisitStatus } from './store';
+import { ALIGN_MIN_SAMPLES, WatcherStore, UNBOUND_REVISION, parseHighlightKind, parseSpeciesPeriod, type ClipSource, type EventItem, type EventsResponse, type PurgeResult, type Visit, type VisitGroup, type VisitKind, type VisitStatus } from './store';
 import { orderForReview, suggestReview } from './review-groups';
 import { sdk } from './sdkFix';
 import { SPECIES_GROUPS } from './species-groups';
@@ -76,7 +76,7 @@ const SETTINGS: Setting[] = [
     { key: 'birdnetTopic', title: 'BirdNET MQTT topic', description: 'The plugin subscribes to this topic and its subtopics.', type: 'string', value: DEFAULT_TOPIC },
     { key: 'birdnetCameraMap', title: 'BirdNET source-to-camera map (JSON)', description: 'Optional object mapping BirdNET source names to Scrypted camera IDs.', type: 'textarea', value: '{}' },
     { key: 'peopleDataDir', title: 'People data folder', description: 'Where People keeps its database and the face model files. Empty: a folder inside the plugin volume. Takes effect after the plugin restarts.', type: 'string' },
-    { key: 'apiKey', title: 'Kestrel API key (copy into Home Assistant)', type: 'string', readonly: true },
+    { key: 'apiKey', title: 'Watcher API key (copy into Home Assistant)', type: 'string', readonly: true },
 ];
 
 type Detection = { className?: string; label?: string | null; score?: number | null; labelScore?: number | null; id?: string; boundingBox?: number[] };
@@ -201,8 +201,8 @@ async function* readStream(path: string, start: number, end: number): AsyncGener
         yield Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 }
 
-class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler {
-    private store?: KestrelStore;
+class Watcher extends ScryptedDeviceBase implements Settings, HttpRequestHandler {
+    private store?: WatcherStore;
     private heard?: HeardIngest;
     private ready: Promise<void>;
     private baseDir = '';
@@ -251,7 +251,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     private clipPolling = false;
     private recoveringClips = false;
     private backfillRetries = 0;
-    // Kestrel's own copies of clips (see clipfiles.ts); created once the store is open.
+    // Watcher's own copies of clips (see clipfiles.ts); created once the store is open.
     private clips?: ClipKeeper;
     private alertChecker?: AlertChecker;
     // Face recognition for the person visits at the doors (see people-scrypted.ts); started last, and never allowed to stop the rest of the plugin.
@@ -268,8 +268,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     }, { deadlineMs: LIVE_CAPTURE_DEADLINE_MS });
     private onlineListeners = new Map<string, { removeListener(): void }>();
     private cameraRuntime = new Map<string, CameraRuntime>();
-    // How long the wildlife classifier took to answer the last 50 times Kestrel asked it how sure it was of a label (see labelScoreFor). That is the
-    // one timing of the detector Kestrel can see: Scrypted's detection events carry no processing time.
+    // How long the wildlife classifier took to answer the last 50 times Watcher asked it how sure it was of a label (see labelScoreFor). That is the
+    // one timing of the detector Watcher can see: Scrypted's detection events carry no processing time.
     private classifierTimes = new RollingAverage(50);
     // nvidia-smi, asked at most every 20 s and never in a way that holds up the plugin (see healthprobes.ts).
     private gpu = new GpuProbe(async () => (await promisify(execFile)('nvidia-smi', ['--query-gpu=memory.used,memory.total,utilization.gpu', '--format=csv,noheader,nounits'], { timeout: 2_000, encoding: 'utf8' })).stdout);
@@ -287,19 +287,19 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     constructor() {
         super();
         this.ready = this.initialize();
-        void this.ready.catch(error => this.console.error(`Kestrel initialization failed: ${String(error)}`));
+        void this.ready.catch(error => this.console.error(`Watcher initialization failed: ${String(error)}`));
     }
 
     private async initialize(): Promise<void> {
         const pluginFiles = await sdk.mediaManager.getFilesPath();
-        this.baseDir = join(pluginFiles, 'kestrel');
-        this.databasePath = join(this.baseDir, 'kestrel.sqlite');
+        this.baseDir = join(pluginFiles, 'watcher');
+        this.databasePath = join(this.baseDir, 'watcher.sqlite');
         await mkdir(this.baseDir, { recursive: true });
         this.mediaDirs = await ensureMediaDirectories(this.baseDir);
-        // Kestrel's own clips live on the NVR's big disk, outside the plugin volume and outside the media budget.
-        await mkdir(CLIP_STORE_DIR, { recursive: true }).catch(error => this.console.warn(`Kestrel's clip store ${CLIP_STORE_DIR} cannot be created, so no clip can be kept: ${String(error)}`));
+        // Watcher's own clips live on the NVR's big disk, outside the plugin volume and outside the media budget.
+        await mkdir(CLIP_STORE_DIR, { recursive: true }).catch(error => this.console.warn(`Watcher's clip store ${CLIP_STORE_DIR} cannot be created, so no clip can be kept: ${String(error)}`));
         await removeStalePartials(CLIP_STORE_DIR, Date.now());
-        this.store = new KestrelStore(this.databasePath);
+        this.store = new WatcherStore(this.databasePath);
         this.store.onVisitsDeleted = ids => this.announceDeletedVisits(ids);
         this.clips = new ClipKeeper({
             store: this.store,
@@ -397,16 +397,16 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         this.startTimers();
         await this.refreshCameraStatus();
         this.people = new ScryptedPeople({ dataDir: this.db.getSetting('peopleDataDir') || join(this.baseDir, 'people'), console: this.console, publish: (type, data) => this.publishEvent(type, data) });
-        await this.people.start().catch(error => this.console.error(`People could not start (the rest of Kestrel is not affected): ${String(error)}`));
+        await this.people.start().catch(error => this.console.error(`People could not start (the rest of Watcher is not affected): ${String(error)}`));
     }
 
-    private get db(): KestrelStore {
-        if (!this.store) throw new Error('Kestrel storage has not initialized');
+    private get db(): WatcherStore {
+        if (!this.store) throw new Error('Watcher storage has not initialized');
         return this.store;
     }
 
     private get gate(): AlertGate {
-        if (!this.alertGate) throw new Error('Kestrel storage has not initialized');
+        if (!this.alertGate) throw new Error('Watcher storage has not initialized');
         return this.alertGate;
     }
 
@@ -416,12 +416,12 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     }
 
     private get checker(): AlertChecker {
-        if (!this.alertChecker) throw new Error('Kestrel storage has not initialized');
+        if (!this.alertChecker) throw new Error('Watcher storage has not initialized');
         return this.alertChecker;
     }
 
     private get keeper(): ClipKeeper {
-        if (!this.clips) throw new Error('Kestrel storage has not initialized');
+        if (!this.clips) throw new Error('Watcher storage has not initialized');
         return this.clips;
     }
 
@@ -894,7 +894,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         } catch {
             return;
         }
-        // Reads BirdNET-Go's MQTTEventDTO (heard.ts): the same code the Kestrel bench (tools/kestrel_bench) feeds its sandbox with.
+        // Reads BirdNET-Go's MQTTEventDTO (heard.ts): the same code the Watcher bench (tools/watcher_bench) feeds its sandbox with.
         const reading = readBirdnetMessage(message, heardClassOf, Date.now());
         if (!reading) return;
         // A real, parseable BirdNET-Go detection was received on the topic -- mark it heard even if the
@@ -971,7 +971,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         }
     }
 
-    // Cuts a visit's clip out of the NVR's continuous recording (the camera's VideoRecorder interface is the NVR plugin's) into Kestrel's
+    // Cuts a visit's clip out of the NVR's continuous recording (the camera's VideoRecorder interface is the NVR plugin's) into Watcher's
     // clip store, and says when its first frame was recorded. The NVR answers "recording_unavailable" for a time it has no footage for.
     private async cutNvrClip(visit: ClipVisit): Promise<NvrCut> {
         const camera = sdk.systemManager.getDeviceById(visit.cameraId) as unknown as VideoRecorder | undefined;
@@ -1037,7 +1037,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
                 stopped: () => this.released,
             });
             const bySource = (source: ClipSource) => report.recovered.filter(item => item.source === source).length;
-            this.console.log(`Kestrel clip backfill (${trigger}): ${report.candidates} visit(s) with no clip inside the NVR's ${retentionDays ?? 'unknown'}-day window; recovered ${report.recovered.length} (${bySource('nvr')} from the NVR, ${bySource('events')} from the Events Recorder); `
+            this.console.log(`Watcher clip backfill (${trigger}): ${report.candidates} visit(s) with no clip inside the NVR's ${retentionDays ?? 'unknown'}-day window; recovered ${report.recovered.length} (${bySource('nvr')} from the NVR, ${bySource('events')} from the Events Recorder); `
                 + `footage already gone from the NVR for ${report.footageGone.length}; failed ${report.failed.length}; no NVR recording ${report.noNvr.length}; ${report.beyondRetention} older visit(s) are beyond the NVR's retention.`);
             this.db.setSetting('clipBackfillLast', JSON.stringify({
                 at: Date.now(), trigger, retentionDays: retentionDays ?? null, candidates: report.candidates, recovered: report.recovered.length,
@@ -1050,7 +1050,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
                 this.backfillTimer = setTimeout(() => { void this.recoverMissingClips('retry'); }, BACKFILL_RETRY_MS);
             }
         } catch (error) {
-            this.console.warn(`Kestrel clip backfill (${trigger}) failed: ${String(error)}`);
+            this.console.warn(`Watcher clip backfill (${trigger}) failed: ${String(error)}`);
         } finally {
             this.recoveringClips = false;
         }
@@ -1321,7 +1321,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
                 if (visit) this.publishEvent('visit_updated', visit);
             }
             this.publishEvent('visit_deleted', { purged: { kind: 'heard', before, count: result.removed } });
-            this.console.log(`Kestrel purged ${result.removed} heard visit(s) before ${before}`);
+            this.console.log(`Watcher purged ${result.removed} heard visit(s) before ${before}`);
         }
         return result;
     }
@@ -1469,7 +1469,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     }
 
     private async handleApi(request: HttpRequest, response: HttpResponse): Promise<void> {
-        const supplied = headerValue(request.headers, 'X-Kestrel-Key');
+        const supplied = headerValue(request.headers, 'X-Watcher-Key');
         const expected = this.db.getSetting('apiKey');
         const suppliedBuffer = Buffer.from(supplied ?? '', 'utf8');
         const expectedBuffer = Buffer.from(expected, 'utf8');
@@ -1537,7 +1537,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
             }
             if (method === 'POST' && route === 'clips/delete') {
                 const result = await this.keeper.remove(parseClipDelete(parseJsonBody(request.body), Date.now()));
-                this.console.log(`Kestrel deleted ${result.deleted} clip(s) on request, freeing ${result.freedBytes} bytes.`);
+                this.console.log(`Watcher deleted ${result.deleted} clip(s) on request, freeing ${result.freedBytes} bytes.`);
                 jsonReply(response, 200, result); return;
             }
             if (route === 'settings' && method === 'GET') { jsonReply(response, 200, await this.settingsGet()); return; }
@@ -1573,7 +1573,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
             jsonReply(response, 404, { error: 'Not found' });
         } catch (error) {
             const status = typeof error === 'object' && error && 'status' in error ? Number((error as { status: number }).status) : 400;
-            this.console.warn(`Kestrel API request failed at ${route}: ${String(error)}`);
+            this.console.warn(`Watcher API request failed at ${route}: ${String(error)}`);
             jsonReply(response, status, { error: error instanceof Error ? error.message : 'Request failed' });
         }
     }
@@ -1583,8 +1583,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
             await this.ready;
             await this.handleApi(request, response);
         } catch (error) {
-            this.console.error(`Kestrel request could not be served: ${String(error)}`);
-            jsonReply(response, 503, { error: 'Kestrel is not ready' });
+            this.console.error(`Watcher request could not be served: ${String(error)}`);
+            jsonReply(response, 503, { error: 'Watcher is not ready' });
         }
     }
 
@@ -1607,11 +1607,11 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
                 await this.db.prune(Date.now(), this.mediaDirs?.root ?? this.baseDir, MEDIA_BUDGET_BYTES);
                 this.checker.maintain(Date.now());
             } catch (error) {
-                this.console.error(`Kestrel nightly storage maintenance failed: ${String(error)}`);
+                this.console.error(`Watcher nightly storage maintenance failed: ${String(error)}`);
             }
             await removeStalePartials(CLIP_STORE_DIR, Date.now()).catch(error => this.console.warn(`Could not clean the clip store: ${String(error)}`));
             await this.keeper.expireUnconfirmed().then(
-                expired => { if (expired.deleted) this.console.log(`Kestrel removed ${expired.deleted} clip(s) of visits nobody confirmed in ${UNCONFIRMED_CLIP_DAYS} days, freeing ${expired.freedBytes} bytes.`); },
+                expired => { if (expired.deleted) this.console.log(`Watcher removed ${expired.deleted} clip(s) of visits nobody confirmed in ${UNCONFIRMED_CLIP_DAYS} days, freeing ${expired.freedBytes} bytes.`); },
                 error => this.console.warn(`Could not remove the old clips of unconfirmed visits: ${String(error)}`));
             await this.recoverMissingClips('daily');
             await this.alignUnaligned();
@@ -1650,4 +1650,4 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     }
 }
 
-export default new Kestrel();
+export default new Watcher();

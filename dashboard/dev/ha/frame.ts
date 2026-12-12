@@ -1,4 +1,4 @@
-/* Copied from lucent-ha dev/ha-frame.ts (MIT, same owner) and trimmed for the Kestrel harness. */
+/* Copied from lucent-ha dev/ha-frame.ts (MIT, same owner) and trimmed for the Watcher harness. */
 /** `<ha-frame>`: Home Assistant's chrome around a panel (home-assistant-main + ha-drawer + ha-sidebar of 2026.9).
  *
  * The rules are Home Assistant's own (src/layouts/home-assistant-main.ts):

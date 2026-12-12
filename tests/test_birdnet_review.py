@@ -27,7 +27,7 @@ from ha_stubs import (
 
 import aiohttp  # the stub ha_stubs installs
 
-birdnet_review = importlib.import_module("kestrel_pkg.birdnet_review")
+birdnet_review = importlib.import_module("watcher_pkg.birdnet_review")
 DOMAIN = const_module.DOMAIN
 API = f"{const_module.BIRDNET_GO_INTERNAL_URL}/api/v2"
 TOKEN = "tok3n-AbCdEfGh12345678=="
@@ -97,7 +97,7 @@ class FakeBirdNetGo(FakeSession):
         return found
 
     def review_calls(self) -> list[str]:
-        """The calls about detections and the token. (A visit going through the handlers also gets Kestrel's own audio
+        """The calls about detections and the token. (A visit going through the handlers also gets Watcher's own audio
         availability check, which is not part of this feature.)"""
         return [path for path in self.paths() if "/detections/" in path or "/app/config" in path]
 
@@ -446,7 +446,7 @@ class FailureTests(ReviewTestCase):
         original = birdnet_review.birdnet_api.async_request
         birdnet_review.birdnet_api.async_request = broken
         try:
-            with self.assertLogs("kestrel_pkg.birdnet_review", level="WARNING"):
+            with self.assertLogs("watcher_pkg.birdnet_review", level="WARNING"):
                 self.service.visit_action("confirm", heard())
                 await self.settle()
         finally:
@@ -455,7 +455,7 @@ class FailureTests(ReviewTestCase):
 
     async def test_a_failure_is_logged_once_per_attempt_without_a_stack(self) -> None:
         self.birdnet.fail[("POST", "review")] = 500
-        with self.assertLogs("kestrel_pkg.birdnet_review", level="WARNING") as logs:
+        with self.assertLogs("watcher_pkg.birdnet_review", level="WARNING") as logs:
             self.service.visit_action("confirm", heard())
             await self.settle()
         self.assertEqual(len(logs.records), 1)
@@ -478,39 +478,39 @@ class WebsocketTests(ReviewTestCase):
 
     async def test_confirm_answers_the_panel_at_once_and_birdnet_go_hears_later(self) -> None:
         self.service._grace_s = 30
-        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"})
+        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"})
         self.assertEqual((connection.errors, len(connection.results)), ([], 1))
         self.assertEqual(self.plugin_calls, [("POST", "visits/h1/confirm")])
         self.assertEqual(self.birdnet.review_calls(), [], "the handler does not wait for BirdNET-Go")
         self.assertEqual(self.service.diagnostics()["waiting"], 1)
 
     async def test_with_no_wait_the_confirm_reaches_birdnet_go(self) -> None:
-        await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"})
+        await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"})
         await self.settle()
         self.assertEqual(self.birdnet.writes(), [("POST", "360/review", {"verified": "correct"})])
 
     async def test_correct_passes_the_species_and_undo_passes_the_undo(self) -> None:
-        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "h1", "species": "Canada Goose"})
+        await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "h1", "species": "Canada Goose"})
         await self.settle()
         self.assertEqual(self.birdnet.writes(), [("PUT", "360/species", {"scientificName": GOOSE})])
         self.birdnet.calls.clear()
-        await self.call(websocket_module.ws_visit_undo, {"type": "kestrel/visit/undo", "visit_id": "h1"})
+        await self.call(websocket_module.ws_visit_undo, {"type": "watcher/visit/undo", "visit_id": "h1"})
         await self.settle()
         self.assertEqual(self.last()["outcome"], "reverted")
 
     async def test_an_undo_in_the_window_through_the_handlers_sends_nothing(self) -> None:
         self.service._grace_s = 30
-        await self.call(websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "h1", "species": "not_animal"})
-        await self.call(websocket_module.ws_visit_undo, {"type": "kestrel/visit/undo", "visit_id": "h1"})
+        await self.call(websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "h1", "species": "not_animal"})
+        await self.call(websocket_module.ws_visit_undo, {"type": "watcher/visit/undo", "visit_id": "h1"})
         await self.settle()
         self.assertEqual(self.birdnet.review_calls(), [])
         self.assertEqual(self.last()["outcome"], "cancelled")
 
     async def test_a_non_admin_is_answered_normally_and_nothing_is_sent(self) -> None:
         for handler, msg in (
-            (websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"}),
-            (websocket_module.ws_visit_correct, {"type": "kestrel/visit/correct", "visit_id": "h1", "species": "not_animal"}),
-            (websocket_module.ws_visit_undo, {"type": "kestrel/visit/undo", "visit_id": "h1"}),
+            (websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"}),
+            (websocket_module.ws_visit_correct, {"type": "watcher/visit/correct", "visit_id": "h1", "species": "not_animal"}),
+            (websocket_module.ws_visit_undo, {"type": "watcher/visit/undo", "visit_id": "h1"}),
         ):
             connection = await self.call(handler, msg, admin=False)
             self.assertEqual((connection.errors, len(connection.results)), ([], 1))
@@ -521,27 +521,27 @@ class WebsocketTests(ReviewTestCase):
     async def test_a_seen_visit_through_the_handlers_does_nothing(self) -> None:
         self.visit = seen()
         connection = await self.call(
-            websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "s1", "also_heard": True}
+            websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "s1", "also_heard": True}
         )
         self.assertEqual(len(connection.results), 1)
         await self.settle()
         self.assertEqual(self.birdnet.review_calls(), [])
 
     async def test_a_plugin_error_reaches_the_panel_and_sends_nothing(self) -> None:
-        self.visit = websocket_module.KestrelApiError("The plugin refused", status=404)
-        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"})
+        self.visit = websocket_module.WatcherApiError("The plugin refused", status=404)
+        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"})
         self.assertEqual([error[1] for error in connection.errors], ["not_found"])
         await self.settle()
         self.assertEqual(self.birdnet.review_calls(), [])
 
     async def test_a_missing_service_changes_nothing_for_the_panel(self) -> None:
         del self.hass.data[DOMAIN]["birdnet_reviews"]
-        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"})
+        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"})
         self.assertEqual((connection.errors, len(connection.results)), ([], 1))
 
     async def test_a_failing_birdnet_go_never_reaches_the_panel(self) -> None:
         self.birdnet.fail[("GET", "")] = aiohttp.ClientError("down")
-        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "kestrel/visit/confirm", "visit_id": "h1"})
+        connection = await self.call(websocket_module.ws_visit_confirm, {"type": "watcher/visit/confirm", "visit_id": "h1"})
         await self.settle()
         self.assertEqual((connection.errors, len(connection.results)), ([], 1))
         self.assertEqual(self.last()["outcome"], "failed")
@@ -554,7 +554,7 @@ class WebsocketTests(ReviewTestCase):
             raise RuntimeError("hook bug")
 
         connection = FakeConnection()
-        with self.assertLogs("kestrel_pkg.websocket_api", level="WARNING"):
+        with self.assertLogs("watcher_pkg.websocket_api", level="WARNING"):
             await websocket_module._async_api_call(
                 self.hass, connection, {"id": 9}, "POST", "visits/h1/confirm", on_result=hook
             )

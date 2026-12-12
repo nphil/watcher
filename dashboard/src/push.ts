@@ -1,11 +1,11 @@
-import type { HomeAssistant, KestrelPush } from "./types.ts";
+import type { HomeAssistant, WatcherPush } from "./types.ts";
 
 /** An animal that lingers changes its visit many times in a minute. Listeners hear about a burst once, this long after it began. */
 export const SETTLE_MS = 5_000;
-/** Kestrel does not answer the subscription while Home Assistant is still starting: ask again this often for as long as anyone listens. */
+/** Watcher does not answer the subscription while Home Assistant is still starting: ask again this often for as long as anyone listens. */
 export const RETRY_MS = 60_000;
 
-/** ONE subscription to Kestrel's push events for the whole page, however many cards want to hear them: each extra subscription would make
+/** ONE subscription to Watcher's push events for the whole page, however many cards want to hear them: each extra subscription would make
  * the server sign and send every event again. It starts with the first listener and ends with the last. */
 const listeners = new Set<() => void>();
 let connection: HomeAssistant["connection"] | undefined;
@@ -23,7 +23,7 @@ function settle(): void {
   }, SETTLE_MS);
 }
 
-function heard(message: KestrelPush): void {
+function heard(message: WatcherPush): void {
   // A visit was added, changed or removed: that can change a list or a number on a card. (The camera list is on no card.)
   const type = message?.event?.type;
   if (type === "visit_new" || type === "visit_updated" || type === "visit_deleted") settle();
@@ -36,7 +36,7 @@ async function subscribe(): Promise<void> {
   try {
     // `resubscribe: false`: the library would renew the subscription on its own after a reconnect, and right after Home Assistant starts the
     // integration may not be loaded yet, so that attempt would fail for good. `onReady` asks again once the connection is back.
-    const stop = await mine.subscribeMessage<KestrelPush>(heard, { type: "kestrel/subscribe" }, { resubscribe: false });
+    const stop = await mine.subscribeMessage<WatcherPush>(heard, { type: "watcher/subscribe" }, { resubscribe: false });
     if (mineTurn === turn && listeners.size) unsubscribe = stop;
     else void stop().catch(() => undefined); // everyone left, or the connection changed, while the subscription was being made
   } catch {

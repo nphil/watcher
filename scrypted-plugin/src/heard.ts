@@ -1,4 +1,4 @@
-// What a BirdNET-Go detection means for Kestrel: which model said it, how sure Kestrel should really be (Likely /
+// What a BirdNET-Go detection means for Watcher: which model said it, how sure Watcher should really be (Likely /
 // Possible / Check), and how the two models running side by side become ONE visit. It has no runtime dependencies
 // on purpose (the store import is a type only, which is erased): main.ts imports it, and the tests import it directly
 // without the Scrypted SDK, driving these same functions against a real store.
@@ -7,12 +7,12 @@
 // measuring them on 483 real clips (audio-eval/results.md) is: v3.0 makes the call, Perch is a second opinion only,
 // scores are never merged, and a clip where the two name different birds (and either is at least 50% sure) is worth a
 // person's tap. BirdNET-Go itself folds both models into ONE message when they name the same bird (the higher score
-// wins and `Model` says whose it was), so Kestrel only ever sees two messages for one moment when the models DISAGREE.
+// wins and `Model` says whose it was), so Watcher only ever sees two messages for one moment when the models DISAGREE.
 //
 // A call waits a few seconds before it becomes a visit, long enough for the other model's message to arrive; the
 // second opinion waits a little longer than the main model so the main model's visit exists when it is looked for.
 
-import type { HeardCallInput, HeardCallRow, KestrelStore, ModelCall, Tier, TierWhy, Visit, VisitGroup } from './store';
+import type { HeardCallInput, HeardCallRow, WatcherStore, ModelCall, Tier, TierWhy, Visit, VisitGroup } from './store';
 import type { TaxonomicClass } from './taxonomy';
 
 export const REPEAT_WINDOW_MS = 5 * 60_000;
@@ -125,7 +125,7 @@ export function birdnetTimestamp(message: Record<string, unknown>): number | und
     return parsedTime > 0 && parsedTime < 100_000_000_000 ? parsedTime * 1000 : parsedTime;
 }
 
-// What one BirdNET-Go MQTT message says, in Kestrel's terms. `grp` is 'drop' for a call Kestrel never keeps (an insect).
+// What one BirdNET-Go MQTT message says, in Watcher's terms. `grp` is 'drop' for a call Watcher never keeps (an insect).
 export interface BirdnetReading {
     species: string;
     scientific: string | null;
@@ -175,7 +175,7 @@ export function readBirdnetMessage(message: Record<string, unknown>, classOf: (s
         grp,
         occurrence: occurrenceOf(message),
         model: modelOf(message),
-        // BirdNET-Go's own reference to its detection and clip: Kestrel never fetches or stores the audio itself.
+        // BirdNET-Go's own reference to its detection and clip: Watcher never fetches or stores the audio itself.
         detectionId: asNumber(message.detectionId ?? message.DetectionID ?? message.detection_id) ?? null,
         clip: typeof clipValue === 'string' && clipValue.trim() ? clipValue.trim() : null,
         unlikely: message.unlikely === true || message.Unlikely === true,
@@ -266,7 +266,7 @@ export interface ModelContributionInput {
 // new in it. 'updated': the models (and perhaps the tier) of the visit changed.
 export type ContributionResult = 'unknown' | 'stale' | 'unchanged' | 'updated';
 
-export type HeardStore = Pick<KestrelStore,
+export type HeardStore = Pick<WatcherStore,
     'recordHeardCall' | 'getHeardCall' | 'heardCallsNear' | 'attachHeardCall' | 'primaryModelRank' | 'noteModelSeen' | 'countHeardCalls'
     | 'findRecentHeardVisit' | 'findHeardVisitsNear' | 'hasSpecies' | 'getVisit' | 'saveVisit' | 'recomputeFirstEverForSpecies'>;
 

@@ -1,6 +1,6 @@
-/* `?cards=1`: the page at /kestrel/cards that shows the two Kestrel cards laid out the way a dashboard lays them out, and their editors with a live preview.
+/* `?cards=1`: the page at /watcher/cards that shows the two Watcher cards laid out the way a dashboard lays them out, and their editors with a live preview.
  * Home Assistant builds a card with createElement, `setConfig(config)` and then `hass`; this does the same. A tap on a card goes to the panel: every other address
- * under /kestrel shows the real panel here, and back returns to this page. */
+ * under /watcher shows the real panel here, and back returns to this page. */
 
 interface CardElement extends HTMLElement {
   hass?: unknown;
@@ -14,32 +14,32 @@ interface CardClass { getStubConfig(): Record<string, unknown>; getConfigElement
 interface Demo { tag: string; note: string; config: Record<string, unknown>; columns?: number; width?: number }
 
 const HIGHLIGHTS: Demo[] = [
-  { tag: "kestrel-highlight-card", note: "Latest, 7 days (the defaults)", config: {} },
-  { tag: "kestrel-highlight-card", note: "Most frequent, today, name only", config: { show: "most", period: "today", show_time: false, show_count: false } },
-  { tag: "kestrel-highlight-card", note: "Least heard, 30 days, with the scientific name", config: { show: "least", period: "month", kinds: "heard", show_scientific_name: true } },
-  { tag: "kestrel-highlight-card", note: "240 pixels wide", config: { show: "latest", kinds: "seen" }, width: 240 },
+  { tag: "watcher-highlight-card", note: "Latest, 7 days (the defaults)", config: {} },
+  { tag: "watcher-highlight-card", note: "Most frequent, today, name only", config: { show: "most", period: "today", show_time: false, show_count: false } },
+  { tag: "watcher-highlight-card", note: "Least heard, 30 days, with the scientific name", config: { show: "least", period: "month", kinds: "heard", show_scientific_name: true } },
+  { tag: "watcher-highlight-card", note: "240 pixels wide", config: { show: "latest", kinds: "seen" }, width: 240 },
 ];
 const LISTS: Demo[] = [
-  { tag: "kestrel-species-list-card", note: "7 days, 6 species (the defaults)", config: {} },
-  { tag: "kestrel-species-list-card", note: "Today, 3 species, seen on camera", config: { period: "today", limit: 3, kinds: "seen" } },
-  { tag: "kestrel-species-list-card", note: "All time, 8 species, heard", config: { period: "all", limit: 8, kinds: "heard" } },
+  { tag: "watcher-species-list-card", note: "7 days, 6 species (the defaults)", config: {} },
+  { tag: "watcher-species-list-card", note: "Today, 3 species, seen on camera", config: { period: "today", limit: 3, kinds: "seen" } },
+  { tag: "watcher-species-list-card", note: "All time, 8 species, heard", config: { period: "all", limit: 8, kinds: "heard" } },
 ];
 
 const STYLE = `
-kestrel-cards-page { display: block; padding: 16px; box-sizing: border-box; max-width: 1280px; margin: 0 auto; color: var(--primary-text-color); font-family: var(--ha-font-family-body, system-ui, sans-serif); }
-kestrel-cards-page h2 { margin: 24px 0 8px; font-size: 14px; font-weight: 500; color: var(--secondary-text-color); }
-kestrel-cards-page .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: start; }
-kestrel-cards-page .cell { grid-column: span var(--columns, 6); min-width: 0; }
-kestrel-cards-page small { display: block; margin: 0 0 4px; color: var(--secondary-text-color); font-size: 11px; }
-kestrel-cards-page .bench { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-kestrel-cards-page .bench .cell { grid-column: auto; }
-kestrel-cards-page .editor { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; }
-kestrel-cards-page pre { margin: 8px 0 0; font-size: 11px; white-space: pre-wrap; color: var(--secondary-text-color); }
-@media (max-width: 700px) { kestrel-cards-page .cell { grid-column: 1 / -1; } }
-@media (min-width: 701px) { kestrel-cards-page .bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+watcher-cards-page { display: block; padding: 16px; box-sizing: border-box; max-width: 1280px; margin: 0 auto; color: var(--primary-text-color); font-family: var(--ha-font-family-body, system-ui, sans-serif); }
+watcher-cards-page h2 { margin: 24px 0 8px; font-size: 14px; font-weight: 500; color: var(--secondary-text-color); }
+watcher-cards-page .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: start; }
+watcher-cards-page .cell { grid-column: span var(--columns, 6); min-width: 0; }
+watcher-cards-page small { display: block; margin: 0 0 4px; color: var(--secondary-text-color); font-size: 11px; }
+watcher-cards-page .bench { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+watcher-cards-page .bench .cell { grid-column: auto; }
+watcher-cards-page .editor { padding: 12px; border: 1px solid var(--divider-color); border-radius: 12px; }
+watcher-cards-page pre { margin: 8px 0 0; font-size: 11px; white-space: pre-wrap; color: var(--secondary-text-color); }
+@media (max-width: 700px) { watcher-cards-page .cell { grid-column: 1 / -1; } }
+@media (min-width: 701px) { watcher-cards-page .bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
 `;
 
-export class KestrelCardsPage extends HTMLElement {
+export class WatcherCardsPage extends HTMLElement {
   narrow = false;
   private _hass: unknown;
   private _route: { prefix: string; path: string } | undefined;
@@ -66,7 +66,7 @@ export class KestrelCardsPage extends HTMLElement {
     this._page?.remove();
     this._page = undefined;
     this._elements = [];
-    if (!this._panel) { this._panel = document.createElement("kestrel-panel"); this.append(this._panel); }
+    if (!this._panel) { this._panel = document.createElement("watcher-panel"); this.append(this._panel); }
     Object.assign(this._panel, { hass: this._hass, narrow: this.narrow, route: this._route, panel: this._panelConfig });
   }
 
@@ -134,9 +134,9 @@ export class KestrelCardsPage extends HTMLElement {
     const lists = section("Species list card");
     for (const demo of LISTS) this._card(demo, lists);
     const editors = section("Editors (change a setting: the card beside it follows)");
-    await this._workbench("kestrel-highlight-card", editors);
-    await this._workbench("kestrel-species-list-card", editors);
+    await this._workbench("watcher-highlight-card", editors);
+    await this._workbench("watcher-species-list-card", editors);
   }
 }
 
-if (!customElements.get("kestrel-cards-page")) customElements.define("kestrel-cards-page", KestrelCardsPage);
+if (!customElements.get("watcher-cards-page")) customElements.define("watcher-cards-page", WatcherCardsPage);

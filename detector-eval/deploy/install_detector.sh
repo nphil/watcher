@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 name=${1:?model dir name}
 host=${SSH_HOST:-unraid}
 plugin=/mnt/nvme/appdata/scrypted/plugins/@scrypted/onnx
-. /data/home/Kestrel/.scrypted-cred; export SCRYPTED_USER SCRYPTED_PASS
+. /data/home/Watcher/.scrypted-cred; export SCRYPTED_USER SCRYPTED_PASS
 # patch locally (the Unraid host has no python) and write back atomically; the patch keeps ort/__init__.py.orig next to it
 tmp=$(mktemp -d); f=$plugin/zip/unzipped/ort/__init__.py
 ssh "$host" "cat $f" > "$tmp/__init__.py"; ssh "$host" "test -f $f.orig" || ssh "$host" "cp $f $f.orig"

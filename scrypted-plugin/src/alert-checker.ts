@@ -3,10 +3,10 @@
 //
 // The first half of this file is pure maths and rules (no I/O, no clock): vector checks, the ridge fit, the date split, the threshold and the trial's verdict.
 // The second half, AlertChecker, runs them against the store: it decides at save time, learns in the background and keeps each camera's state.
-// Everything here talks to the store through the methods of KestrelStore and imports nothing else of Kestrel's, so the unit tests load it as it is.
+// Everything here talks to the store through the methods of WatcherStore and imports nothing else of Watcher's, so the unit tests load it as it is.
 import { randomUUID } from 'node:crypto';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
-import type { CheckerBackfillRow, CheckerOutcome, CheckerResultRow, KestrelStore, SeenAlert } from './store';
+import type { CheckerBackfillRow, CheckerOutcome, CheckerResultRow, WatcherStore, SeenAlert } from './store';
 
 // ---- Vectors ---------------------------------------------------------------------------------------------------------------------
 
@@ -307,7 +307,7 @@ export interface CheckerSummary {
 }
 
 export interface CheckerPorts {
-    store: KestrelStore;
+    store: WatcherStore;
     mode(cameraId: string): CheckerMode;
     cameraName(cameraId: string): string;
     // The picture file's embedding. null: there is no such picture (any more); undefined: the model could not answer.

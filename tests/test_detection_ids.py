@@ -1,4 +1,4 @@
-"""BirdNET-Go's detection numbers start at 1, but some detections reach Kestrel announced with id 0 and a real clip name.
+"""BirdNET-Go's detection numbers start at 1, but some detections reach Watcher announced with id 0 and a real clip name.
 
 BirdNET-Go answers 404 for the recording of id 0, always. A link signed for it while its availability was still unknown
 was requested by the panel (a failed request in the browser's console) once every ten minutes per such call, so a 0 is
@@ -82,11 +82,11 @@ class SigningTests(unittest.IsolatedAsyncioTestCase):
         await websocket_module.birdnet_availability.async_confirm_audio(self.hass, heard_visit(360))
         signed = self.sign(heard_visit(360))
         await settle()
-        self.assertEqual(signed["audio"], "/api/kestrel/media/birdnet_audio/360?authSig=FAKE")
+        self.assertEqual(signed["audio"], "/api/watcher/media/birdnet_audio/360?authSig=FAKE")
         self.assertEqual([call[1] for call in self.session.calls], [f"{BIRDNET}/api/v2/audio/360"])
 
         linked = self.sign(seen_visit(360))
-        self.assertEqual(linked["heard"]["audio_url"], "/api/kestrel/media/birdnet_audio/360?authSig=FAKE")
+        self.assertEqual(linked["heard"]["audio_url"], "/api/watcher/media/birdnet_audio/360?authSig=FAKE")
 
     async def test_a_negative_number_is_no_detection_either(self) -> None:
         self.assertIsNone(self.sign(heard_visit(-3, None))["audio"])
@@ -98,7 +98,7 @@ class MediaRouteTests(unittest.IsolatedAsyncioTestCase):
         SESSION["session"] = self.session
         self.hass = HomeAssistant()
         self.hass.data[DOMAIN] = {"audio": audio_module.AudioPreviews(self.hass, AUDIO_SERVICE, "test-audio-key-0123456789")}
-        self.view = media_module.KestrelMediaView(self.hass)
+        self.view = media_module.WatcherMediaView(self.hass)
 
     async def get(self, kind: str, media_id: str) -> object:
         return await self.view.get(types.SimpleNamespace(headers={}), kind, media_id)

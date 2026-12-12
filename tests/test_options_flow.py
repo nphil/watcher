@@ -1,6 +1,6 @@
 """The options form: event wait plus the optional audio service address and key.
 
-Runs Kestrel's real config_flow.py with Home Assistant's flow classes stubbed (see ha_stubs.py):
+Runs Watcher's real config_flow.py with Home Assistant's flow classes stubbed (see ha_stubs.py):
 
     python3 -m unittest discover -s tests -v
 """
@@ -29,8 +29,8 @@ class OptionsFlowTests(unittest.IsolatedAsyncioTestCase):
         self.session.route("GET", f"{URL}/healthz", FakeResponse(200, {"ok": True}))
         self.session.route("GET", f"{URL}/v1/stats", FakeResponse(200, {"queue": {"depth": 0}}))
 
-    def flow(self, options: dict | None = None) -> config_flow_module.KestrelOptionsFlow:
-        flow = config_flow_module.KestrelOptionsFlow(types.SimpleNamespace(options=options or {}))
+    def flow(self, options: dict | None = None) -> config_flow_module.WatcherOptionsFlow:
+        flow = config_flow_module.WatcherOptionsFlow(types.SimpleNamespace(options=options or {}))
         flow.hass = HomeAssistant()
         return flow
 

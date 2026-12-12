@@ -1,4 +1,4 @@
-"""Cut full-res raccoon frames from the Kestrel clip (visit 43030c7c, camera 104) into data/positives_real/.
+"""Cut full-res raccoon frames from the Watcher clip (visit 43030c7c, camera 104) into data/positives_real/.
 
 Boxes are proposed from |frame - background| (background = last frame of the clip, raccoon gone), then reviewed by eye on
 annotated copies written to /tmp/rc_ann (adjust BOX_OVERRIDE if a box is wrong).
@@ -48,7 +48,7 @@ for n in FRAMES:
     box = BOX_OVERRIDE.get(n) or propose(f)
     pid = f'raccoon_clip_n{n:03d}'
     cv2.imwrite(f'{OUT}/{pid}.jpg', f, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    meta = {'camera': '104', 'epoch_ms': T0 + n * 50, 'period': 'night', 'ir': True, 'source': 'kestrel-clip-43030c7c',
+    meta = {'camera': '104', 'epoch_ms': T0 + n * 50, 'period': 'night', 'ir': True, 'source': 'watcher-clip-43030c7c',
             'ref': f'{OUT}/refs/raccoon_clip_ref.jpg', 'size': [f.shape[1], f.shape[0]],
             'boxes': [{'box': box, 'group': 'mammal', 'species': 'Common Raccoon', 'note': f'clip frame {n}'}] if box else []}
     json.dump(meta, open(f'{OUT}/{pid}.json', 'w'))

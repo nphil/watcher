@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AlertGate, GATE_MAX_WAIT_MS, GATE_QUIET_MS, PersonMemory, decideGate, isFixedObject, personOverlaps, signatureOf } from '../src/alert-gate.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 // One frame of one animal. `at` is a share of the frame, so a still animal repeats the same numbers.
 const frame = (t, x = 0.5, y = 0.5, w = 0.1, h = 0.15, score = 0.8) => ({ t, boxes: [{ x, y, w, h, className: 'animal', score }] });
@@ -63,8 +63,8 @@ test('the person memory keeps two minutes per camera and answers for a window', 
 
 // --- The gate itself, over a real store and a fake clock -------------------------------------------
 async function withGate(run) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-gate-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-gate-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     const timers = [];
     const announced = [];
     const clock = { now: 100_000, persons: [], minFrames: 3, throws: false };

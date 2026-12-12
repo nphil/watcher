@@ -6,11 +6,11 @@ from kestrel_audio.perch import OrtPerch
 from kestrel_audio.scoring import WINDOW_SAMPLES, to_scores
 from kestrel_audio.locate import window_starts
 SCI = {"Blue Jay":"Cyanocitta cristata","Great Horned Owl":"Bubo virginianus"}
-perch = OrtPerch('/data/home/Kestrel/audio-eval/data/preview-eval/models', device='cpu', threads=4, vram_mib=0, batch=8)
-ev = json.load(open('/data/home/Kestrel/audio-eval/data/preview-eval/results/segments.json'))
-picked = {c['name']: c for c in json.load(open('/data/home/Kestrel/audio-eval/data/preview-eval/picked.json'))}
+perch = OrtPerch('/data/home/Watcher/audio-eval/data/preview-eval/models', device='cpu', threads=4, vram_mib=0, batch=8)
+ev = json.load(open('/data/home/Watcher/audio-eval/data/preview-eval/results/segments.json'))
+picked = {c['name']: c for c in json.load(open('/data/home/Watcher/audio-eval/data/preview-eval/picked.json'))}
 for n in ['Blue_Jay_6eccb1', 'Great_Horned_Owl_8c912b']:
-    x = decode_file(f'/data/home/Kestrel/audio-eval/data/preview-eval/clips/{n}.opus', SR)
+    x = decode_file(f'/data/home/Watcher/audio-eval/data/preview-eval/clips/{n}.opus', SR)
     idx = perch.labels.find(SCI[picked[n]['species']])
     x32 = to_perch_rate(x)
     ref = np.array([ev[n]['curve'][str(k)] for k in sorted(float(k) for k in ev[n]['curve'])])

@@ -7,7 +7,7 @@ import {
     HeardIngest, PAIR_WINDOW_MS, SECOND_OPINION_SETTLE_MS, SETTLE_MS, decideTier, isDisagreement, isRareHere, modelOf, occurrenceOf, readBirdnetMessage,
 } from '../src/heard.ts';
 import { linkSeenAndHeard } from '../src/link.ts';
-import { KestrelStore } from '../src/store.ts';
+import { WatcherStore } from '../src/store.ts';
 
 // Real BirdNET-Go 20260823 payload shape (captured over MQTT 2026-10-03): the model is a nested object, `occurrence` is
 // 0-1, and an agreed bird is ONE message whose `Model` is whichever model scored higher.
@@ -23,8 +23,8 @@ function heardCall(species, score, at, { model = 'v3', occurrence = 0.5, camera 
 }
 
 async function withHarness(run, { cooldownMs = 10 * 60_000, usual = () => [], muted = [], commonness } = {}) {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-heard-test-'));
-    const store = new KestrelStore(join(directory, 'kestrel.sqlite'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-heard-test-'));
+    const store = new WatcherStore(join(directory, 'watcher.sqlite'));
     const events = [];
     let ids = 0;
     const ingest = new HeardIngest({

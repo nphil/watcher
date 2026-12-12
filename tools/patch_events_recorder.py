@@ -2,7 +2,7 @@
 
 Why: 0.0.52 (npm, 2026-10-05) was bundled so that webpack treated @scrypted/sdk's CommonJS index as an ES module.
 Its `exports.sdk` / `exports.default` lines then point at nothing, the plugin throws while loading, Scrypted reports
-device 223 ("Events recorder") as unavailable, and no camera clip is saved — Kestrel visits end with "no clip".
+device 223 ("Events recorder") as unavailable, and no camera clip is saved — Watcher visits end with "no clip".
 0.0.52 also stores a live snapshot for EVERY ObjectDetector update that lacks a detectionId (meant for cameras with
 on-board detection), which wrote thousands of JPEGs per hour here.
 
@@ -10,7 +10,7 @@ This script downloads the published tarball, makes two local fixes, and deploys 
   1. in every SDK index module webpack mis-compiled, bind `exports` to `__webpack_exports__`;
   2. take the fallback snapshot only for on-board camera detections (detections present, none with a bounding box).
 
-Usage (needs ~/.scrypted/login.json for the host, and Kestrel's scrypted-plugin node_modules):
+Usage (needs ~/.scrypted/login.json for the host, and Watcher's scrypted-plugin node_modules):
   python3 tools/patch_events_recorder.py [version=0.0.52] [host=192.168.1.69:10443]
 Drop this once upstream publishes a release that loads (check: `node -e "require('./main.nodejs.js')"` in its plugin.zip).
 """

@@ -267,7 +267,7 @@ function makeClip(file, { width, height, seconds = 12 }) {
 }
 
 test('a clip is decoded into small grayscale pictures, ten a second, the longer side 192 pixels, the shape kept', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-align-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-align-test-'));
     try {
         for (const [width, height, expected] of [[320, 240, [192, 144]], [240, 320, [144, 192]], [320, 180, [192, 108]], [1280, 720, [192, 108]]]) {
             const file = join(directory, `${width}x${height}.mp4`);
@@ -283,7 +283,7 @@ test('a clip is decoded into small grayscale pictures, ten a second, the longer 
 });
 
 test('what is decoded from a real video matches its boxes at the offset they were made for', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-align-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-align-test-'));
     try {
         const file = join(directory, 'clip.mp4');
         makeClip(file, { width: 320, height: 240, seconds: 24 });
@@ -300,7 +300,7 @@ test('what is decoded from a real video matches its boxes at the offset they wer
 });
 
 test('a file that is missing, is not a video, has no picture in it, or is too long gives nothing; and nothing is left running', { skip: !ffmpegAvailable }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'kestrel-align-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'watcher-align-test-'));
     try {
         assert.equal(await decodeGrayFrames('ffmpeg', join(directory, 'missing.mp4')), undefined, 'no such file');
         const text = join(directory, 'notes.mp4');

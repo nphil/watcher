@@ -1,4 +1,4 @@
-"""Dashboard subscriptions (kestrel/subscribe) and the kestrel/visit command.
+"""Dashboard subscriptions (watcher/subscribe) and the watcher/visit command.
 
 Runs the real websocket_api.py and coordinator.py with Home Assistant stubbed out
 (see ha_stubs.py):
@@ -16,7 +16,7 @@ from ha_stubs import (
     FRONT,
     STORAGE_KEY,
     HomeAssistant,
-    KestrelApiError,
+    WatcherApiError,
     attach,
     const_module,
     event,
@@ -59,7 +59,7 @@ def running(script: list, hass: HomeAssistant | None = None) -> tuple:
 
 
 async def subscribe(hass: HomeAssistant, connection: FakeConnection, msg_id: int = 7) -> None:
-    await websocket_module.ws_subscribe(hass, connection, {"id": msg_id, "type": "kestrel/subscribe"})
+    await websocket_module.ws_subscribe(hass, connection, {"id": msg_id, "type": "watcher/subscribe"})
 
 
 async def settle() -> None:
@@ -113,7 +113,7 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
             {"type": "visit_deleted", "data": {"id": "f1"}},
             {"type": "camera", "data": {"id": "55"}},
         ]}])
-        camera_entity = event_module.KestrelAnimalEvent(coordinator, FRONT)
+        camera_entity = event_module.WatcherAnimalEvent(coordinator, FRONT)
         attach(coordinator, camera_entity)
         connection = FakeConnection()
         await subscribe(hass, connection)
@@ -135,13 +135,13 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await settle()
 
         self.assertEqual(
-            connection.events[0][1]["data"]["snapshot"], "/api/kestrel/media/snap/abc.jpg?authSig=FAKE"
+            connection.events[0][1]["data"]["snapshot"], "/api/watcher/media/snap/abc.jpg?authSig=FAKE"
         )
 
     async def test_subscribing_before_the_integration_is_set_up_is_an_error(self) -> None:
         connection = FakeConnection()
         await subscribe(HomeAssistant(), connection)
-        self.assertEqual(connection.errors, [(7, "api_error", "Kestrel is not set up")])
+        self.assertEqual(connection.errors, [(7, "api_error", "Watcher is not set up")])
         self.assertEqual(connection.subscriptions, {})
 
 
@@ -151,7 +151,7 @@ class VisitCommandTests(unittest.IsolatedAsyncioTestCase):
         connection = FakeConnection()
         messages = [{}, {"visit_id": None}, {"visit_id": ""}, {"visit_id": "   "}]
         for index, extra in enumerate(messages, start=1):
-            message = {"id": index, "type": "kestrel/visit", **extra}
+            message = {"id": index, "type": "watcher/visit", **extra}
             # Home Assistant logs an error whenever a message fails its schema, so the schema
             # must accept these and the handler must answer them itself.
             websocket_module.ws_visit.ws_schema(message)
@@ -160,11 +160,11 @@ class VisitCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(coordinator.client.requests, [])
 
     async def test_a_visit_lookup_forwards_the_id_and_maps_an_unknown_id_to_not_found(self) -> None:
-        hass, coordinator = running([{"id": "r1", "species": "Raccoon"}, KestrelApiError("Not found", status=404)])
+        hass, coordinator = running([{"id": "r1", "species": "Raccoon"}, WatcherApiError("Not found", status=404)])
         connection = FakeConnection()
         with self.assertNoLogs(level="ERROR"):
-            await websocket_module.ws_visit(hass, connection, {"id": 1, "type": "kestrel/visit", "visit_id": "r1"})
-            await websocket_module.ws_visit(hass, connection, {"id": 2, "type": "kestrel/visit", "visit_id": "nope"})
+            await websocket_module.ws_visit(hass, connection, {"id": 1, "type": "watcher/visit", "visit_id": "r1"})
+            await websocket_module.ws_visit(hass, connection, {"id": 2, "type": "watcher/visit", "visit_id": "nope"})
         self.assertEqual(coordinator.client.requests, [("GET", "visits/r1"), ("GET", "visits/nope")])
         self.assertEqual(connection.results, [(1, {"id": "r1", "species": "Raccoon"})])
         self.assertEqual(connection.errors, [(2, "not_found", "Not found")])
