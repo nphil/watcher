@@ -9,7 +9,6 @@ import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
-    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -90,8 +89,6 @@ class WatcherConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Carry an existing Kestrel setup over: same connection and options; `async_setup_entry` moves the entities."""
         old = old_entries(self.hass)[0]
-        if old.state is ConfigEntryState.LOADED:
-            return self.async_abort(reason="kestrel_still_installed")
         errors: dict[str, str] = {}
         if user_input is not None:
             url = new_plugin_url(str(old.data[CONF_URL]))

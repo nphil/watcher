@@ -4,8 +4,8 @@ This integration was called Kestrel (domain `kestrel`) until 2.0.0. Home Assista
 as a new integration, so the old config entry, devices, entities and saved data would be left behind.
 `async_take_over_kestrel` moves them over with Home Assistant's own registry calls, so every entity keeps
 its registry id (and with it its device, area, labels and customisations) and only its integration,
-unique id and `kestrel_` entity id change. It does nothing when there is no Kestrel entry, and it can be
-run again after a partial run. This is the only code that names the old domain; delete it when no
+unique id and `kestrel_` entity id change. It does nothing when there is no Kestrel entry, stops a Kestrel
+entry that is still running (the old code may still be installed), and can be run again after a partial run. This is the only code that names the old domain; delete it when no
 installation can still hold a Kestrel entry.
 """
 
@@ -17,6 +17,7 @@ from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
@@ -81,12 +82,8 @@ async def async_take_over_kestrel(hass: HomeAssistant, entry: ConfigEntry) -> bo
     olds = old_entries(hass, entry.unique_id)
     if not olds:
         return False
-    if any(old.state is ConfigEntryState.LOADED for old in olds):
-        _LOGGER.warning(
-            "Kestrel is still installed, so its entities cannot be moved to Watcher yet. "
-            "Remove custom_components/kestrel (or uninstall it in HACS), restart Home Assistant, and Watcher will take over."
-        )
-        return False
+    for old in olds:
+        await _async_stop_old_entry(hass, old)
 
     for old in olds:
         _move_registry(hass, old, entry)
@@ -94,6 +91,25 @@ async def async_take_over_kestrel(hass: HomeAssistant, entry: ConfigEntry) -> bo
         await hass.config_entries.async_remove(old.entry_id)
         _LOGGER.info("Watcher took over the Kestrel entry %s", old.entry_id)
     return True
+
+
+async def _async_stop_old_entry(hass: HomeAssistant, old: ConfigEntry) -> None:
+    """Unload a Kestrel entry that is still running (its code was not removed before the restart).
+
+    Unloading, not disabling: a disabled entry marks its entities `disabled_by: config_entry`, and that
+    would follow them to Watcher. The entry is deleted right after the move, so nothing reloads it.
+    """
+    if old.state is ConfigEntryState.FAILED_UNLOAD:
+        raise ConfigEntryNotReady("The old Kestrel entry could not be stopped; restart Home Assistant")
+    if old.state not in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY, ConfigEntryState.SETUP_IN_PROGRESS):
+        return
+    _LOGGER.info("Stopping the old Kestrel entry %s so Watcher can take over its entities", old.entry_id)
+    try:
+        stopped = await hass.config_entries.async_unload(old.entry_id)
+    except Exception as err:  # noqa: BLE001 - an old integration's unload may fail in any way
+        raise ConfigEntryNotReady(f"The old Kestrel entry did not stop ({err}); Watcher will try again") from err
+    if not stopped:
+        raise ConfigEntryNotReady("The old Kestrel entry did not stop; Watcher will try again")
 
 
 def _move_registry(hass: HomeAssistant, old: ConfigEntry, entry: ConfigEntry) -> None:

@@ -303,12 +303,13 @@ carries over by itself. Two one-time steps move everything; neither deletes anyt
    (hard links where the disk is the same, so it costs almost no space), and rewrites the file paths stored in the
    database. The old plugin keeps running untouched; run the script again for a final top-up, and disable the old plugin
    only when the new one shows the same visits.
-2. **Home Assistant.** Remove the old `kestrel` integration files (or uninstall it in the Marketplace), install Watcher and
-   restart. Adding *Watcher* then offers **Take over Kestrel**: one click moves the entities, device, saved data and
-   cached recordings across, **keeping every entity's settings** (area, name, hidden) and renames the ids from
-   `kestrel_…` to `watcher_…` (Home Assistant's history follows an id rename). Anything of yours that names
-   `event.kestrel_…`, the `/kestrel/…` panel address or a `custom:kestrel-…` card needs the new name.
-   If the old integration is still loaded the step refuses and changes nothing.
+2. **Home Assistant.** Install Watcher (Marketplace custom repository `nphil/watcher`) and restart. Adding *Watcher* then offers
+   **Take over Kestrel**: one click moves the entities, device, saved data and cached recordings across, **keeping every
+   entity's settings** (area, name, hidden) and renames the ids from `kestrel_…` to `watcher_…` (Home Assistant's history
+   follows an id rename). The old Kestrel files may still be installed: Watcher stops the old entry itself (it unloads it, it does
+   not disable it) and removes it, and you can then uninstall Kestrel in the Marketplace. If the old entry cannot be stopped
+   nothing is moved and Watcher retries. Anything of yours that names `event.kestrel_…`, the `/kestrel/…` panel address
+   or a `custom:kestrel-…` card needs the new name.
 
 Some names intentionally still say `kestrel`: the separate audio service (`kestrel-audio`, header `X-Kestrel-Audio-Key`),
 the detector model id `kestrel_ens_c448` that Scrypted's ONNX plugin points at, the history in

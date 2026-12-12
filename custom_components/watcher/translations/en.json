@@ -11,7 +11,7 @@
       },
       "takeover": {
         "title": "Move Kestrel to Watcher",
-        "description": "Kestrel is now called Watcher. This moves your Kestrel connection ({url}), its settings, devices and entities to Watcher; entity ids that start with kestrel_ now start with watcher_, and your history and customisations stay with the entities. Kestrel's entry is removed afterwards. The Watcher plugin in Scrypted must be running."
+        "description": "Kestrel is now called Watcher. This moves your Kestrel connection ({url}), its settings, devices and entities to Watcher; entity ids that start with kestrel_ now start with watcher_, and your history and customisations stay with the entities. Kestrel's entry is stopped and removed afterwards. The Watcher plugin in Scrypted must be running."
       }
     },
     "error": {
@@ -19,8 +19,7 @@
       "cannot_connect": "Could not reach the Watcher plugin. Check the URL and that Scrypted is online."
     },
     "abort": {
-      "already_configured": "This Watcher plugin is already connected.",
-      "kestrel_still_installed": "Kestrel is still installed. Remove the old Kestrel integration (custom_components/kestrel, or uninstall it in HACS), restart Home Assistant, then add Watcher again."
+      "already_configured": "This Watcher plugin is already connected."
     }
   },
   "options": {

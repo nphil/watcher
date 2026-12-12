@@ -15,8 +15,9 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigFlow
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -25,9 +26,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 
 try:  # Home Assistant 2026.11 and later
-    from pytest_homeassistant.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry, MockModule, mock_config_flow, mock_integration, mock_platform
 except ImportError:  # the discontinued harness, still needed for 2026.10
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_config_flow, mock_integration, mock_platform
 
 from custom_components.watcher.client import WatcherApiError
 from custom_components.watcher.const import CONF_API_KEY, CONF_URL, DOMAIN
@@ -232,18 +233,74 @@ async def test_a_fresh_install_has_nothing_to_move(hass: HomeAssistant, config_e
     assert hass.config_entries.async_entries("kestrel") == []
 
 
-async def test_a_still_running_kestrel_is_left_alone(
+class OldKestrelFlow(ConfigFlow):
+    """Stands in for the old integration's config flow, so its entry can be set up for real."""
+
+    VERSION = 1
+
+
+@pytest.fixture
+def old_kestrel_flow():
+    with mock_config_flow("kestrel", OldKestrelFlow):
+        yield
+
+
+async def _start_old_kestrel(hass: HomeAssistant, old_entry: MockConfigEntry, *, unload_ok: bool = True) -> None:
+    """Run the old Kestrel integration for real (its code was not removed before the restart)."""
+
+    async def setup_entry(hass: HomeAssistant, entry: Any) -> None:
+        return None
+
+    async def unload_entry(hass: HomeAssistant, entry: Any) -> None:
+        if not unload_ok:
+            raise RuntimeError("the old integration cannot stop")
+
+    mock_integration(hass, MockModule("kestrel", async_setup_entry=setup_entry, async_unload_entry=unload_entry))
+    mock_platform(hass, "kestrel.config_flow", None)
+    assert await hass.config_entries.async_setup(old_entry.entry_id)
+    assert old_entry.state is ConfigEntryState.LOADED
+
+
+async def test_a_still_installed_kestrel_is_stopped_and_taken_over(
     hass: HomeAssistant,
+    old_kestrel_flow: None,
     config_entry: MockConfigEntry,
     plugin: None,
     old_entry: MockConfigEntry,
     kestrel_registry: dict[str, Any],
 ) -> None:
-    """If the old integration is still installed and loaded its entities are live and cannot be moved: nothing may change."""
-    old_entry.mock_state(hass, ConfigEntryState.LOADED)
+    """The old code may still be installed: its running entry is unloaded (not disabled), then everything moves as usual."""
+    await _start_old_kestrel(hass, old_entry)
+    await _set_up(hass, config_entry)
+
+    assert hass.config_entries.async_entries("kestrel") == []
+    registry = er.async_get(hass)
+    assert registry.async_get("event.watcher_front_yard_animal").id == kestrel_registry["ids"]["kestrel_front_yard_animal"]
+    # Stopping the old entry must not leave the entities disabled by their (removed) config entry.
+    assert [entry.entity_id for entry in registry.entities.values() if entry.disabled_by is er.RegistryEntryDisabler.CONFIG_ENTRY] == []
+    assert registry.async_get("image.watcher_back_garden_latest_person").disabled_by is er.RegistryEntryDisabler.USER
+    assert registry.async_get("event.watcher_front_yard_animal").disabled_by is None
+    assert hass.states.get("event.watcher_front_yard_animal") is not None
+
+
+async def test_the_takeover_waits_when_the_old_entry_will_not_stop(
+    hass: HomeAssistant,
+    old_kestrel_flow: None,
+    config_entry: MockConfigEntry,
+    plugin: None,
+    old_entry: MockConfigEntry,
+    kestrel_registry: dict[str, Any],
+) -> None:
+    """If Kestrel cannot be stopped nothing is moved and Watcher retries, so no entity ends up half-moved or duplicated."""
+    await _start_old_kestrel(hass, old_entry, unload_ok=False)
     before = _snapshot(hass)
     config_entry.add_to_hass(hass)
-    assert await async_take_over_kestrel(hass, config_entry) is False
+    with (
+        patch("homeassistant.components.frontend.add_extra_js_url"),
+        patch("homeassistant.components.panel_custom.async_register_panel"),
+        pytest.raises(ConfigEntryNotReady),
+    ):
+        await async_take_over_kestrel(hass, config_entry)
     assert _snapshot(hass) == before
     assert hass.config_entries.async_get_entry(old_entry.entry_id) is not None
 
