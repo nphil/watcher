@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import type { FFmpegInput, HttpRequest, HttpRequestHandler, HttpResponse, Setting, Settings, SettingValue, VideoClips, VideoRecorder } from '@scrypted/sdk';
 import { ScryptedDeviceBase, ScryptedInterface, ScryptedMimeTypes } from '@scrypted/sdk';
 import mqtt, { type MqttClient } from 'mqtt';
+import { AlertGate, DEFAULT_ALERT_MIN_FRAMES, MAX_ALERT_MIN_FRAMES, PersonMemory } from './alert-gate';
 import { AlertChecker, EMBEDDING_VERSION, isCheckerMode, parseVector, type CheckerMode, type CheckerNotice } from './alert-checker';
 import { isConfidentAlignment, isPlausibleOffset, measureAlignment } from './align';
 import { ChangeGate } from './changes';
@@ -66,6 +67,7 @@ const USUAL_SUGGESTIONS_LIMIT = 5;
 const SETTINGS: Setting[] = [
     { key: CAMERA_SETTING, title: 'Wildlife cameras', description: 'Select Scrypted cameras for animal detections and BirdNET matching.', type: 'device', deviceFilter: 'VideoCamera', multiple: true },
     { key: 'cooldownMinutes', title: 'Species cooldown (minutes)', description: 'Minimum interval between visits for the same species on one camera.', type: 'number', value: DEFAULT_COOLDOWN_MINUTES },
+    { key: 'alertMinFrames', title: 'Frames before an animal alert', description: 'An animal alert waits until the visit has this many detection frames with a box (about 1 to 3 seconds). A visit that ends sooner is still stored and shown for review, marked as a brief sighting, but sends no alert. 1 alerts on the first frame.', type: 'number', value: DEFAULT_ALERT_MIN_FRAMES },
     { key: 'brokerUrl', title: 'BirdNET MQTT broker URL', type: 'string', value: DEFAULT_BROKER },
     { key: 'username', title: 'BirdNET MQTT username', type: 'string' },
     { key: 'password', title: 'BirdNET MQTT password', type: 'password' },
@@ -213,6 +215,9 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     // animal commit one after the other instead of both creating a visit.
     private sameMoment = new SameMomentTracker();
     private cameraQueue = new KeyedQueue();
+    // Holds a new visit's alert until the rules in alert-gate.ts have decided it; person detections of the last two minutes feed one of them.
+    private persons = new PersonMemory();
+    private alertGate?: AlertGate;
     // The boxes the detector drew around each animal, kept for the clip of the visit the animal becomes (see track.ts). A problem
     // with them never gets in the way of the visit itself.
     private recorder = new TrackRecorder({
@@ -315,6 +320,17 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
             warn: message => this.console.warn(message),
         });
         this.alertChecker.start(Date.now());
+        this.alertGate = new AlertGate({
+            now: () => Date.now(),
+            minFrames: () => this.alertMinFrames(),
+            frames: visitId => this.db.getTrack(visitId).frames,
+            earlier: (cameraId, before, since, exceptId) => this.db.earlierTracks(cameraId, before, since, exceptId),
+            persons: (cameraId, from, to) => this.persons.near(cameraId, from, to),
+            setAlert: (visitId, alert) => this.db.setSeenAlert(visitId, alert),
+            announce: visit => this.publishEvent('visit_new', visit),
+            schedule: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); },
+            warn: message => this.console.warn(message),
+        });
         this.heard = new HeardIngest({
             store: this.store,
             cooldownMs: () => this.cooldownMs(),
@@ -371,6 +387,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         await this.reconfigure();
         this.setupOnlineListeners();
         this.connectBirdnet();
+        // A restart can leave visits whose alert was still being decided: decide them now with what they have.
+        for (const visit of this.db.pendingAlertVisits()) this.gate.hold(visit, { ended: true });
         this.startTimers();
         await this.refreshCameraStatus();
     }
@@ -378,6 +396,16 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     private get db(): KestrelStore {
         if (!this.store) throw new Error('Kestrel storage has not initialized');
         return this.store;
+    }
+
+    private get gate(): AlertGate {
+        if (!this.alertGate) throw new Error('Kestrel storage has not initialized');
+        return this.alertGate;
+    }
+
+    private alertMinFrames(): number {
+        const value = Math.floor(Number(this.db.getSetting('alertMinFrames', String(DEFAULT_ALERT_MIN_FRAMES))));
+        return Number.isFinite(value) ? Math.min(MAX_ALERT_MIN_FRAMES, Math.max(1, value)) : DEFAULT_ALERT_MIN_FRAMES;
     }
 
     private get checker(): AlertChecker {
@@ -511,11 +539,18 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         const startedAt = normalizedTime(asNumber(event.timestamp) ?? Date.now());
         const sawObject = event.detections.some(detection => !!detection.className && detection.className !== 'motion');
         this.recordDetectorSession(cameraId, event.detections.length > 0, sawObject);
+        const people = event.detections.filter(detection => detection.className === 'person' && (detection.score ?? 1) >= 0.5);
+        if (people.length) {
+            const personBoxes = normalizeBoxes(people, event.inputDimensions);
+            if (personBoxes.length) this.persons.note(cameraId, { t: startedAt, boxes: personBoxes });
+        }
         const animals = event.detections.filter(detection => detection.className === 'animal');
         if (!animals.length) return;
         // The boxes are kept for the visit this animal is (or becomes). The open visit is looked up first: `touch` below widens its window.
         const boxes = normalizeBoxes(animals, event.inputDimensions);
-        if (boxes.length) this.recorder.observe(cameraId, { t: startedAt, boxes }, this.sameMoment.find(cameraId, startedAt));
+        const openVisitId = this.sameMoment.find(cameraId, startedAt);
+        if (boxes.length) this.recorder.observe(cameraId, { t: startedAt, boxes }, openVisitId);
+        if (openVisitId) this.gate.activity(openVisitId);
         runtime.lastDetectionAt = startedAt;
         // Any animal detection near an open visit keeps that visit "current" -- including unlabelled
         // ones -- so a label that flips mid-stay joins it rather than starting a second visit.
@@ -648,7 +683,9 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         // Decided once, here, and kept as it was sent whatever happens to the visit or the setting later. The camera's own setting comes first; the alert
         // checker can only add a hold to an alert that setting let through.
         const checked = this.checker.decide(decideSeenAlert(this.seenAlertModes()[camera.id] ?? 'all', visit.muted, finalSpecies), camera.id, picture);
-        visit.seenAlert = checked.alert;
+        // An alert that is still allowed waits for alert-gate.ts: it is saved as pending, and `visit_new` is published when the gate decides.
+        const gated = checked.alert.allowed;
+        visit.seenAlert = gated ? { allowed: false, reason: 'pending' } : checked.alert;
         visit.notify = visit.seenAlert.allowed;
         this.db.saveVisit(visit, { detectionLabel, snapshotFile, cropFile });
         try {
@@ -661,6 +698,10 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         // Boxes that were waiting for this visit are now its own. No await between this and `remember`, so no event can fall in between.
         this.recorder.attach(camera.id, id, pending.startedAt);
         await this.linkRelatedVisit(visit);
+        if (gated) {
+            this.gate.hold(visit);
+            return this.db.getVisit(id) ?? visit;
+        }
         const saved = this.db.getVisit(id) ?? visit;
         this.publishEvent('visit_new', saved);
         return saved;
@@ -1242,6 +1283,8 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
     }
 
     private publishEvent(type: EventItem['type'], data: unknown): void {
+        // A visit whose alert is still being decided is announced once, as `visit_new`, when it is.
+        if (type === 'visit_updated' && this.alertGate?.has((data as { id?: string } | null)?.id ?? '')) return;
         this.db.appendEvent(type, data);
         for (const wake of this.eventWaiters) wake();
     }
@@ -1584,6 +1627,7 @@ class Kestrel extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         this.eventWaiters.clear();
         this.livePictures.clear();
         this.recorder.clear();
+        this.alertGate?.dispose();
         this.store?.close();
     }
 }
