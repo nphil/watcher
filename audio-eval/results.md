@@ -1,4 +1,4 @@
-# Kestrel audio bake-off: which bird-sound model, and what settings
+# Watcher audio bake-off: which bird-sound model, and what settings
 
 **Bottom line: use Google Perch v2 at a 0.50 confidence threshold in BirdNET-Go.** It's the
 best of the two models you can actually run today, catches noticeably more real birds than
@@ -210,4 +210,4 @@ per audio minute on top of Perch's 10.
 really ~161 independent samples), 25 background-only clips is a small false-alarm test, V3.0 is
 still a preview, and BirdNET-Go may report each model's detections separately — I did not
 verify how it surfaces two models at once, so any merge/flag would have to happen in
-Kestrel's own code. Full numbers: `audio-eval/data/results/fusion-summary.json`.
+Watcher's own code. Full numbers: `audio-eval/data/results/fusion-summary.json`.

@@ -1,17 +1,17 @@
-# Kestrel "spotter" study: why so few animals, and what we changed
+# Watcher "spotter" study: why so few animals, and what we changed
 
 Written 2026-10-01 by DetectorAgent. Plain language first; numbers and revert steps further down.
 
 ## Bottom line
 
 1. **A better animal detector exists, and it is now live.** Scrypted's own detector (the "spotter") is weak at wildlife: on 390 clean iNaturalist photos it finds only 12 % of birds and 29 % of mammals. The wildlife detector MegaDetector (build "cedar") finds about 70 % of both. But on its own it is *worse* at people and at tiny/blurry/night animals, so I did **not** swap models. I fused both into one file: Scrypted's model still handles people, vehicles and anything it already saw; MegaDetector-cedar adds animals. On 726 test composites plus 24 real frames, at today's threshold (0.7) it finds **25 % instead of 18 %** of animals (birds 19 % vs 9 %, night 19 % vs 11 %, mammals 30 % vs 25 %) with **zero** false alarms on 1,675 empty frames, same as today. People and cars: identical to today (99 % / 100 % on 89 hand-checked boxes).
-2. **"Resolution" is not the main problem, the camera pipeline is.** Scrypted NVR only shows the detector small patches around *motion*, and it throws away motion that is small. With today's rules only **7 % of animals under 32 px, 8 % of 32-64 px, 36 % of 64-128 px** ever reach the detector (70 % at 128-256 px, 84 % above). No model can fix that. Two real chipmunk visits on the Front Door on 30 Sep / 1 Oct were never looked at: one sat in the bottom 10 % of the picture (the NVR ignores the top and bottom 10 % unless a motion zone exists), the other was a 72x40 px blob below the NVR's size floor. This cannot be fixed with a setting on cameras that have no motion zone; it needs either your decision on zones (below) or a separate Kestrel-side spotter.
+2. **"Resolution" is not the main problem, the camera pipeline is.** Scrypted NVR only shows the detector small patches around *motion*, and it throws away motion that is small. With today's rules only **7 % of animals under 32 px, 8 % of 32-64 px, 36 % of 64-128 px** ever reach the detector (70 % at 128-256 px, 84 % above). No model can fix that. Two real chipmunk visits on the Front Door on 30 Sep / 1 Oct were never looked at: one sat in the bottom 10 % of the picture (the NVR ignores the top and bottom 10 % unless a motion zone exists), the other was a 72x40 px blob below the NVR's size floor. This cannot be fixed with a setting on cameras that have no motion zone; it needs either your decision on zones (below) or a separate Watcher-side spotter.
 3. **The Backyard camera (88) is effectively blind to animals**: its only motion zone ("Path") is a thin triangle and "Contain" means the whole animal must sit inside it. Test animals on the lawn: 0 of 116 reached the detector.
 4. **Nothing needed from you for the new detector.** It is installed and reversible (see "What I changed"). Decisions that would help more are listed at the end.
 
 ## What the pipeline really does (so the numbers make sense)
 
-Camera -> NVR motion finder -> keeps only motion blobs bigger than about 45x45 px (1080p) or 80x80 px (doorbells), ignores the top/bottom 10 % -> takes the 3 biggest, cuts a square around each (x1.5) and squashes it to the detector's input (320x320 today) -> detector -> animal must score 0.7 and sit inside the camera's zone -> Wildlife Classifier names it -> Kestrel makes a visit. Source: the installed NVR and ONNX plugin code (notes in `research/pipeline-notes.md`).
+Camera -> NVR motion finder -> keeps only motion blobs bigger than about 45x45 px (1080p) or 80x80 px (doorbells), ignores the top/bottom 10 % -> takes the 3 biggest, cuts a square around each (x1.5) and squashes it to the detector's input (320x320 today) -> detector -> animal must score 0.7 and sit inside the camera's zone -> Wildlife Classifier names it -> Watcher makes a visit. Source: the installed NVR and ONNX plugin code (notes in `research/pipeline-notes.md`).
 
 ## Test material (all under `detector-eval/data`, not in git)
 
@@ -58,12 +58,12 @@ Other models tried (iNaturalist photo test, share of clean bird / mammal photos 
 
 ## What I changed (revert steps)
 
-Full old -> new log: `/data/home/Kestrel/docs/detector-changes.md`.
+Full old -> new log: `/data/home/Watcher/docs/detector-changes.md`.
 
 1. **ONNX plugin source patched** (3 small edits in `.../plugins/@scrypted/onnx/zip/unzipped/ort/__init__.py`; original kept next to it as `__init__.py.orig`): lets the plugin load models from `.../files/local-models/<name>/model.onnx`. Script: `deploy/patch_onnx_local_models.py`.
 2. **New file** `.../plugins/@scrypted/onnx/files/local-models/kestrel_ens_c448/model.onnx` (202 MB, built by `scripts/build_ensemble.py` from today's model + MegaDetector cedar @448).
 3. **ONNX Object Detection (device 152), setting "Model": `Default` -> `kestrel_ens_c448`.** The plugin restarted itself (~1 min of no detections, seen once as a "RpcPeer killed" line).
-4. Nothing else: no thresholds, zones, classifier, Kestrel or Home Assistant settings were touched.
+4. Nothing else: no thresholds, zones, classifier, Watcher or Home Assistant settings were touched.
 
 **Revert:** `detector-eval/deploy/rollback_detector.sh` (sets Model back to Default; add `--unpatch` to restore the plugin file). If the model ever fails to load, the plugin falls back to the stock model by itself. A Scrypted plugin update would remove the patch; the plugin then also falls back to the stock model; re-run `deploy/install_detector.sh kestrel_ens_c448` to put it back.
 
@@ -73,9 +73,9 @@ Full old -> new log: `/data/home/Kestrel/docs/detector-changes.md`.
 
 1. **Backyard camera motion zone ("Path")**: widen it to the lawn or the camera cannot see animals. This also affects person alerts on the lawn, so it is your call.
 2. **Doorbell cameras (Front/Back Door) ignore the bottom 10 % of the picture**, which is exactly where animals first arrive on the steps. Adding a full-frame *motion zone* removes that, but requires switching on Scrypted's "Accelerated Motion Detection" extension on those cameras, which can change when person alerts fire. I did not do it. I can try it on the Bird Camera first if you agree.
-3. **Small animals (chipmunk/bird size, under about 100 px)** are blocked by a size rule inside the NVR that has no setting. Options: patch the NVR (closed source, not recommended) or build a small **Kestrel-side spotter** that watches the camera streams with its own motion finder and this fused detector. Cost estimate from the tests: about 3 crops per frame instead of 0.7 (roughly 4x the detector work) unless it also requires the animal to persist over a few frames.
+3. **Small animals (chipmunk/bird size, under about 100 px)** are blocked by a size rule inside the NVR that has no setting. Options: patch the NVR (closed source, not recommended) or build a small **Watcher-side spotter** that watches the camera streams with its own motion finder and this fused detector. Cost estimate from the tests: about 3 crops per frame instead of 0.7 (roughly 4x the detector work) unless it also requires the animal to persist over a few frames.
 4. **Bird Camera**: it looks through a window at a feeder that sits almost on the lens, so feeder birds are out of focus and cut off, and its zone is "Contain" (the whole bird must be inside the lower 40 % of the picture). Moving the feeder 40-60 cm away in front of the glass, or aiming the camera at it, would help more than any model. The Tapo C120 tops out at 1080p, so there is no higher-resolution setting to switch on.
-5. Optional: lowering the animal threshold from 0.7 to 0.5 adds only about +2 points of recall for about 4 false-alarm frames per 1,000; not applied. Each false animal becomes an "Unidentified animal" visit in Kestrel.
+5. Optional: lowering the animal threshold from 0.7 to 0.5 adds only about +2 points of recall for about 4 false-alarm frames per 1,000; not applied. Each false animal becomes an "Unidentified animal" visit in Watcher.
 
 ## Caveats
 

@@ -1,6 +1,6 @@
 # Wildlife Classifier
 
-The model behind Kestrel's "what animal is that": when Scrypted's NVR spots an
+The model behind Watcher's "what animal is that": when Scrypted's NVR spots an
 **animal**, this looks at the crop and names it — "Northern Cardinal", "Common
 Raccoon", "Eastern Gray Squirrel" — or says nothing when it isn't sure. It
 replaces Scrypted's stock **Bird Classifier**, and also knows mammals.
@@ -109,7 +109,7 @@ the network. Re-running is safe.
 
 ## Teach it from your corrections
 
-Every "Wrong?" correction in Kestrel is saved with its crop. `build/retrain.py`
+Every "Wrong?" correction in Watcher is saved with its crop. `build/retrain.py`
 retrains only the final layer (one row of weights per species) from those crops,
 held close to the current weights so a handful of corrections nudges the model
 rather than overwriting it. It installs the result **only if both gates pass**:
@@ -119,7 +119,7 @@ rather than overwriting it. It installs the result **only if both gates pass**:
 
 ```bash
 .venv/bin/python build/retrain.py \
-    --plugin http://<scrypted-host>:11080/endpoint/@nphil/kestrel/public/ --key-file <key file> \
+    --plugin http://<scrypted-host>:11080/endpoint/@nphil/watcher/public/ --key-file <key file> \
     --install      # omit to only report whether it would win
 ```
 

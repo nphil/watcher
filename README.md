@@ -1,21 +1,30 @@
-<p align="center"><img src="assets/banner.png" alt="Kestrel: cameras and wildlife AI for Home Assistant" width="100%"></p>
+<p align="center"><img src="assets/banner.png" alt="Watcher: a camera intelligence layer that knows who and what is on your cameras" width="100%"></p>
 
-# Kestrel
+# Watcher
 
-A calm, fast **Cameras** panel for Home Assistant, built on
-[Scrypted](https://scrypted.app), with wildlife AI on top: it names the birds
-and animals your cameras **see** and **hear**, keeps a life list, sends a
-notification that opens straight to the clip, and learns from your corrections.
+**A camera intelligence layer. It knows who and what is on your cameras and learns from your corrections.**
 
-Kestrel deliberately does **not** copy what Scrypted already does well (recording
-timelines, scrubbing, search, face training) — every view links out to Scrypted
-for those.
+Watcher sits on top of the [Scrypted](https://scrypted.app) NVR and Home Assistant. It has two jobs:
 
-| Live | Wildlife | AI check-up (phone, glass theme) |
-|---|---|---|
-| ![Live](docs/screenshots/live-wide-neumorphism-light.png) | ![Wildlife](docs/screenshots/wildlife-wide-neumorphism-light.png) | ![AI check-up](docs/screenshots/insights-phone-glass-dark.png) |
+- **Wildlife**: it names the birds and animals your cameras **see** and **hear**, keeps a life list, and sends a
+  notification that opens straight to the clip.
+- **People**: it names the regular visitors at your doors (family, friends, delivery regulars) from their faces, and
+  never guesses between look-alikes.
 
-## What you get
+Both learn from you: every "Wrong?" or "This is Alex" teaches it, and a correction fixes the visit everywhere at once.
+Everything runs on your own machines. It shows up in Home Assistant as a **Cameras** panel in the sidebar plus
+entities you can use in automations.
+
+Watcher deliberately does **not** copy what Scrypted already does well (recording
+timelines, scrubbing, search) — every view links out to Scrypted for those.
+
+| Live | Wildlife | People | AI check-up (phone, glass theme) |
+|---|---|---|---|
+| ![Live](docs/screenshots/live-wide-neumorphism-light.png) | ![Wildlife](docs/screenshots/wildlife-wide-neumorphism-light.png) | ![People](docs/screenshots/people-wide-neumorphism-light.png) | ![AI check-up](docs/screenshots/insights-phone-glass-dark.png) |
+
+(The screenshots come from the panel's built-in test page, with made-up cameras, species and people.)
+
+## Wildlife: what is in your yard
 
 - **Live** — every Scrypted camera in one grid with honest status chips
   (Online / Unstable / Offline, "Snapshot only" where there is no stream). Tap for
@@ -52,9 +61,9 @@ for those.
   the same mix-up, and the retrain tool can teach the model itself.
 - **AI check-up** — a review queue for unsure calls, cameras that trigger AI checks
   with nothing found, detector / GPU / storage health, and BirdNET status.
-- **BirdNET-Go link check** — every 5 minutes Kestrel checks that BirdNET-Go still
-  answers its API the way Kestrel expects and that its detections still reach the
-  plugin over MQTT. `binary_sensor.kestrel_birdnet_go_link` turns on when something
+- **BirdNET-Go link check** — every 5 minutes Watcher checks that BirdNET-Go still
+  answers its API the way Watcher expects and that its detections still reach the
+  plugin over MQTT. `binary_sensor.watcher_birdnet_go_link` turns on when something
   broke, and after 15 minutes a Home Assistant repair names what (unreachable, API
   changed after an update, or detections not arriving). A quiet night is not a problem.
 - **Notifications** — one per visit, with the snapshot, deep-linked to the visit. A camera visit alerts only once it has a few detection frames (setting
@@ -69,11 +78,11 @@ scroll, works from 320 px phones to wide screens, and stays light — one ~75 KB
 (gzipped) bundle, bounded storage, no polling. After Home Assistant restarts,
 open pictures and recordings come back by themselves, with no reload.
 
-## People (who is at the door)
+## People: who is at the door
 
-Kestrel can name the regular visitors at the cameras you switch it on for (Front Door and Back Door by default). It runs inside the Scrypted plugin, on the CPU only: no new container and no GPU memory. About 10-30 faces a day is the expected load.
+Watcher can name the regular visitors at the cameras you switch it on for (Front Door and Back Door by default). It runs inside the Scrypted plugin, on the CPU only: no new container and no GPU memory. About 10-30 faces a day is the expected load.
 
-**How it works.** When Scrypted's NVR reports a `person`, Kestrel takes a few pictures of that visit (at most 8, 1.5 s apart), looks for a face in the person box (SCRFD, `det_10g`), straightens it to 112x112 using the five landmarks, and turns it into 512 numbers (ArcFace, `w600k_r50`; InsightFace `buffalo_l`). Those numbers are compared with the reference photos of each person you taught it.
+**How it works.** When Scrypted's NVR reports a `person`, Watcher takes a few pictures of that visit (at most 8, 1.5 s apart), looks for a face in the person box (SCRFD, `det_10g`), straightens it to 112x112 using the five landmarks, and turns it into 512 numbers (ArcFace, `w600k_r50`; InsightFace `buffalo_l`). Those numbers are compared with the reference photos of each person you taught it.
 
 **When it names someone.** Only when all of this holds, otherwise the visit stays "unknown":
 - the mean of the best 3 similarities for that person is at least 0.275, and
@@ -84,7 +93,7 @@ One name per visit, by vote over the pictures. Names are never spread to new pho
 
 **Teaching it.** Panel > People > review: for a visit choose "This is <person>", "New person", "Not a face" or "Don't know". A face that is sharp and big enough becomes a confirmed reference photo; if it is not good enough you are told, and nothing is stored. After teaching, recent unnamed visits are re-checked. The People manager shows every reference photo of each person and lets you delete a photo, rename, merge two people, or delete a person.
 
-**Home Assistant.** Per People camera: `event.kestrel_<camera>_person` (types `known` / `unknown`; attributes `who`, `known`, `confidence`, `visit_id`, `camera`, `reason`, `notify`) and `image.kestrel_<camera>_latest_person`. Per camera you choose which visits set `notify` (Off / Known people / Unknown people / All; default **Off**). Websocket commands are `kestrel/people/*` (`people_api.py`).
+**Home Assistant.** Per People camera: `event.watcher_<camera>_person` (types `known` / `unknown`; attributes `who`, `known`, `confidence`, `visit_id`, `camera`, `reason`, `notify`) and `image.watcher_<camera>_latest_person`. Per camera you choose which visits set `notify` (Off / Known people / Unknown people / All; default **Off**). Websocket commands are `watcher/people/*` (`people_api.py`).
 
 **Settings** (panel, People > Settings): which cameras, "name people at night", threshold, margin, alert choice per camera. Plugin setting `peopleDataDir` (empty = `<plugin data>/people`) holds `people.sqlite`, `people-models/` and clips.
 
@@ -113,21 +122,22 @@ Frigate would change: it has end-of-event and track ids, so the idle-timeout tha
 
 ```
 cameras ─▶ Scrypted NVR ─▶ Wildlife Classifier (ONNX, GPU) ─┐
-                         └▶ Events Recorder (clips) ─────────┤
+                         ├▶ Events Recorder (clips) ─────────┤
+                         └▶ People: faces, on the CPU ───────┤
 camera mics ─▶ BirdNET-Go (HA app, Perch v2) ─▶ MQTT ────────┤
                                                              ▼
-                              Kestrel Scrypted plugin (visits, corrections, media, API)
+                              Watcher Scrypted plugin (visits, corrections, media, API)
                                                              │  key-authenticated LAN API
                                                              ▼
-                              Kestrel HA integration ─▶ entities, WebSocket API, signed media
+                              Watcher HA integration ─▶ entities, WebSocket API, signed media
                                                              ▼
                                                   Cameras panel (sidebar)
 ```
 
 | Folder | What it is |
 |---|---|
-| [`scrypted-plugin/`](scrypted-plugin) | `@nphil/kestrel` — the Scrypted plugin: turns detections and BirdNET calls into visits, links clips, stores corrections and learning data in SQLite with strict retention, serves the API and media. |
-| [`custom_components/kestrel/`](custom_components/kestrel) | The Home Assistant integration (HACS): config flow, entities, WebSocket API for the panel, authenticated media proxy, brand icons. |
+| [`scrypted-plugin/`](scrypted-plugin) | `@nphil/watcher` — the Scrypted plugin: turns detections and BirdNET calls into visits, links clips, stores corrections and learning data in SQLite with strict retention, serves the API and media. |
+| [`custom_components/watcher/`](custom_components/watcher) | The Home Assistant integration (HACS): config flow, entities, WebSocket API for the panel, authenticated media proxy, brand icons. |
 | [`dashboard/`](dashboard) | The panel (Lit + TypeScript on lucent-ha), built into the integration. |
 | [`classifier/`](classifier) | The Wildlife Classifier: EVA-02 (iNaturalist 2021) trimmed to your local species, exported to ONNX for Scrypted; evaluation and the retrain tool. |
 | [`audio-eval/`](audio-eval) | The bird-sound model bake-off behind the BirdNET-Go settings ([results](audio-eval/results.md)). |
@@ -140,7 +150,7 @@ cut down to the birds and mammals recorded near home (268 classes for the Atlant
 area). On 390 photos taken 2023 or later (so neither model trained on them),
 against Scrypted's stock bird classifier:
 
-| Birds | Kestrel | Stock |
+| Birds | Watcher | Stock |
 |---|---|---|
 | Clear photo, first guess right | **86%** | 40% |
 | Camera-quality crop | **64%** | 17% |
@@ -164,8 +174,8 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    npm run scrypted-deploy <scrypted-host>:10443`. In its settings pick the cameras
    to watch; copy the API key it shows.
 3. **Home Assistant integration** — HACS → Custom repositories → add
-   `https://github.com/nphil/kestrel` (Integration) → install → restart → add
-   *Kestrel* with the plugin URL (`http://<scrypted-host>:11080/endpoint/@nphil/kestrel/public/`)
+   `https://github.com/nphil/watcher` (Integration) → install → restart → add
+   *Watcher* (needs Home Assistant 2026.12 or newer) with the plugin URL (`http://<scrypted-host>:11080/endpoint/@nphil/watcher/public/`)
    and the key. A **Cameras** item appears in the sidebar.
 4. **Optional: hearing** — install the BirdNET-Go app, enable the Perch v2 model,
    add the camera streams by name, and point its MQTT at your broker (topic
@@ -178,7 +188,7 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    `other`), insects are ignored.
    **Bird-call previews** (optional): run the `kestrel-audio` service on a machine
    with a GPU (or a few CPU cores), then enter its address and key under Settings →
-   Devices & Services → Kestrel → Configure. Each heard call is then played as the
+   Devices & Services → Watcher → Configure. Each heard call is then played as the
    moment the model matched, made loud and, only where a re-check proves it helps,
    cleaned up, with an *Original* toggle to hear BirdNET-Go's full recording. Home
    Assistant sends the service every new call and, gradually, past calls too (the
@@ -191,7 +201,7 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    the preview service is keyed by detection number.
    **Local species filter**: the panel's gear button (Settings) shows how many species
    BirdNET-Go currently allows near you and lets a Home Assistant administrator choose
-   how strict that is (Loose 1%, Balanced 3%, Strict 5%, Very strict 10%). Kestrel
+   how strict that is (Loose 1%, Balanced 3%, Strict 5%, Very strict 10%). Watcher
    changes only BirdNET-Go's range-filter threshold and keeps its other settings;
    BirdNET-Go then rebuilds its species list, which takes a few seconds.
    **Bird recordings**: Settings also shows how full the folder BirdNET-Go saves its
@@ -200,8 +210,8 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    recordings are kept for good, and lets a Home Assistant administrator choose how long
    they are kept: 30, 60 or 90 days, or *Until space runs low* (the oldest go once the
    folder is 85% full). BirdNET-Go removes the oldest first and never a kept recording,
-   and Kestrel changes only its retention policy and age or percentage. BirdNET-Go cannot
-   combine a time limit with a space limit, so every 15 minutes Kestrel checks the folder:
+   and Watcher changes only its retention policy and age or percentage. BirdNET-Go cannot
+   combine a time limit with a space limit, so every 15 minutes Watcher checks the folder:
    at 90% full it switches a time limit to *Until space runs low* and raises a Home
    Assistant notification, and it refuses a time limit while the folder is that full.
    A change that could remove recordings asks first. There is no *Clean up now* (BirdNET-Go
@@ -225,9 +235,9 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    to *Check* with the reason "BirdNET-Go thinks this may not be a real call." Agreement is a hint, not proof
    (`audio-eval/results.md` measured it as no better than one model alone).
    **Corrections reach BirdNET-Go**: when a Home Assistant administrator confirms a heard visit, picks another
-   species or marks it *Not an animal*, Kestrel also tells BirdNET-Go (reviewed *correct*, species changed,
+   species or marks it *Not an animal*, Watcher also tells BirdNET-Go (reviewed *correct*, species changed,
    or *false positive*). It waits 11 seconds so the 10-second *Undo* can still take it back. This is best
-   effort: if BirdNET-Go is slow or down, the correction in Kestrel stands, one warning is logged and the
+   effort: if BirdNET-Go is slow or down, the correction in Watcher stands, one warning is logged and the
    attempt shows in the integration's diagnostics (`birdnet_reviews`; the models lookup above is
    `birdnet_models`). Locked detections are never touched, and "also heard" is not sent. BirdNET-Go has no
    way to clear a review, so an *Undo* after the change was sent puts the earlier answer back where there
@@ -235,11 +245,11 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
 5. **Optional: reference sounds and photos** — nothing to set up: *Play reference* uses
    recordings from [iNaturalist](https://www.inaturalist.org). For clearer, quality-rated
    songs and calls, add a free [Xeno-canto](https://xeno-canto.org) API key (shown on
-   your account page there) under Settings → Devices & Services → Kestrel → Configure;
+   your account page there) under Settings → Devices & Services → Watcher → Configure;
    it is tried first and iNaturalist fills in what it lacks. A species is looked up
    the first time you press the button and the answer is kept 45 days (7 days when
    nothing was found). A recording is downloaded the first time it is played and kept
-   on the Home Assistant host (at most 64 MB in `.storage/kestrel_reference`, least
+   on the Home Assistant host (at most 64 MB in `.storage/watcher_reference`, least
    recently played removed first). (Cornell's Macaulay Library, which Merlin uses, is
    not an option: its search is behind a bot check.)
    **Reference photos** work the same way and need nothing either: a species without a
@@ -247,40 +257,63 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    default photo (mammals, frogs, insects), else the picture of its Wikipedia article.
    The panel names the photographer and licence under the picture. Looked-up pictures
    are kept 30 days (a week when no source has one) and downloaded on first view into
-   `.storage/kestrel_reference_photos` (at most 48 MB, least recently shown removed first).
+   `.storage/watcher_reference_photos` (at most 48 MB, least recently shown removed first).
    **Species descriptions** are the same kind of lookup: a species' sheet shows the first few
    sentences of its Wikipedia article (the article of its scientific name, which BirdNET-Go or
-   iNaturalist tells Kestrel), credited and linked, under the article's CC BY-SA 4.0 licence. They
-   are kept 30 days (a week when there is no article) in `.storage/kestrel.species_descriptions`
+   iNaturalist tells Watcher), credited and linked, under the article's CC BY-SA 4.0 licence. They
+   are kept 30 days (a week when there is no article) in `.storage/watcher.species_descriptions`
    and asked for when a sheet opens: the sheet opens at once and its *About* text fills in when Wikipedia
    answers; a slow or missing article just leaves it out.
    **Weather and spectrogram** on a recording need nothing to set up either, but need BirdNET-Go:
    a heard visit (or a sighting with its call linked) shows the weather when the bird called, in
    your Home Assistant's temperature unit, if BirdNET-Go has a weather source set up, and a
-   spectrogram (a picture of the sound, drawn by BirdNET-Go from the saved recording). Kestrel
+   spectrogram (a picture of the sound, drawn by BirdNET-Go from the saved recording). Watcher
    keeps neither; it asks BirdNET-Go when a sheet opens and remembers the weather in memory.
    When BirdNET-Go is slow, or has not drawn a picture yet, the recording shows a quiet
    *Picture not ready* instead of a broken image and the panel asks again by itself while the
    picture is on screen (after 2 seconds, then 15, 45, 120 and 300 seconds, about 8 minutes in all, then it
-   stops); Kestrel's own answer to a picture never takes longer than 10 seconds, and opening a
+   stops); Watcher's own answer to a picture never takes longer than 10 seconds, and opening a
    sighting's recordings asks the Scrypted plugin once, however many recordings it has.
-6. **Optional: notifications** — an automation on the `event.kestrel_*` entities;
+6. **Optional: notifications** — an automation on the `event.watcher_*` entities;
    each event carries `species`, `visit_id`, `notify` and `first_ever`, and the visit
-   page is `/kestrel/visit?v=<visit_id>`. An event fires once, when a visit is first
+   page is `/watcher/visit?v=<visit_id>`. An event fires once, when a visit is first
    created; later changes to that visit (its clip finishing, a correction, a merge)
    never fire it again, not even after Home Assistant restarts.
 
-**Camera clips stopped (visits say "No clip was saved").** Kestrel looks for a visit's clip at the
-Events Recorder plugin first; if that has none 90 seconds after the visit started, Kestrel cuts the
+**Camera clips stopped (visits say "No clip was saved").** Watcher looks for a visit's clip at the
+Events Recorder plugin first; if that has none 90 seconds after the visit started, Watcher cuts the
 clip itself from Scrypted NVR's continuous recording (5 s before the visit to 10 s after it, at most
 60 s, H.264). Visits that already ended with no clip are given the same second chance at start-up and
 once a day, as long as the NVR still has the footage (its "Video Retention (Days)", 3 by default), so
 an outage of the Events Recorder is recovered rather than lost. Every clip is also copied into
-Kestrel's own store on the NVR disk (`/NVR/kestrel/clips/<camera>/<visit>.mp4`), which neither the
+Watcher's own store on the NVR disk (`/NVR/watcher/clips/<camera>/<visit>.mp4`), which neither the
 Events Recorder's pruning nor the NVR's retention touches (only a delete does: yours, or the nightly removal, after 90 days, of clips from visits nobody confirmed). The Events Recorder's published 0.0.52
 (2026-10-05) does not load in Scrypted, and when it does run it saves a snapshot for every detection
 update. `python3 tools/patch_events_recorder.py` downloads that release, fixes both and redeploys it;
 re-run it if Scrypted reinstalls 0.0.52, and retire it once upstream ships a release that loads.
+
+## Upgrading from Kestrel (1.x)
+
+Watcher 2.0.0 is Kestrel under a new name, and Scrypted and Home Assistant treat a new name as a new thing, so nothing
+carries over by itself. Two one-time steps move everything; neither deletes anything of the old install.
+
+1. **Scrypted plugin.** Install `@nphil/watcher` next to the old `@nphil/kestrel`, then on the Scrypted host run
+   `python3 scrypted-plugin/scripts/migrate-from-kestrel.py --dry-run` and, if it looks right, the same without `--dry-run`.
+   It copies the database (history, settings, and the API key Home Assistant already holds), the pictures and the clips
+   (hard links where the disk is the same, so it costs almost no space), and rewrites the file paths stored in the
+   database. The old plugin keeps running untouched; run the script again for a final top-up, and disable the old plugin
+   only when the new one shows the same visits.
+2. **Home Assistant.** Remove the old `kestrel` integration files (or uninstall it in the Marketplace), install Watcher and
+   restart. Adding *Watcher* then offers **Take over Kestrel**: one click moves the entities, device, saved data and
+   cached recordings across, **keeping every entity's settings** (area, name, hidden) and renames the ids from
+   `kestrel_…` to `watcher_…` (Home Assistant's history follows an id rename). Anything of yours that names
+   `event.kestrel_…`, the `/kestrel/…` panel address or a `custom:kestrel-…` card needs the new name.
+   If the old integration is still loaded the step refuses and changes nothing.
+
+Some names intentionally still say `kestrel`: the separate audio service (`kestrel-audio`, header `X-Kestrel-Audio-Key`),
+the detector model id `kestrel_ens_c448` that Scrypted's ONNX plugin points at, the history in
+[`docs/detector-changes.md`](docs/detector-changes.md), and the American Kestrel (a bird). They are separate pieces with
+their own deployments; renaming them is a separate decision.
 
 ## Privacy and footprint
 
@@ -293,37 +326,39 @@ re-run it if Scrypted reinstalls 0.0.52, and retire it once upstream ships a rel
 - The plugin API requires a key; media reaches the browser only through Home
   Assistant with signed, expiring links.
 - Snapshots and crops are kept 30 days (except the best photo per species and
-  corrected examples), visit history 3 years, learning data capped; Kestrel stays
+  corrected examples), visit history 3 years, learning data capped; Watcher stays
   within a 300 MB budget and reports its size on the AI check-up page.
 - Microphones near doors hear people: choose which cameras BirdNET-Go listens to,
   and keep its web UI behind Home Assistant.
 
 ## Development
 
+Repository map, how to run every test set and the release steps are in [AGENTS.md](AGENTS.md).
+
 - Home Assistant integration tests need no Home Assistant install:
   `python3 -m unittest discover -s tests -v`.
 - Tests that load the real integration into Home Assistant (`tests/ha`) use Home Assistant's own
   test harness: `pip install "pytest-homeassistant[bluetooth]"`, then `pytest`. A weekly GitHub
   run repeats them against the current Home Assistant beta.
-- Plugin tests: see [scrypted-plugin/README.md](scrypted-plugin/README.md).
+- Plugin tests: see [scrypted-plugin/README.md](scrypted-plugin/README.md). Panel: [dashboard/README.md](dashboard/README.md).
 
-### Kestrel bench: fake wildlife on demand
+### Watcher bench: fake wildlife on demand
 
-`tools/kestrel_bench` makes any animal show up in a test copy of Kestrel, so a screen can be checked without waiting
+`tools/watcher_bench` makes any animal show up in a test copy of Watcher, so a screen can be checked without waiting
 for a real bird. The idea comes from the bench in [Birdsong](https://github.com/dopeytree/birdsong). Nothing in it
 touches your real cameras, Scrypted, MQTT or Home Assistant, and it needs no network.
 
 ```
-node --experimental-strip-types tools/kestrel_bench/bench.mjs serve      # then open http://127.0.0.1:8770/bench
+node --experimental-strip-types tools/watcher_bench/bench.mjs serve      # then open http://127.0.0.1:8770/bench
 ```
 
-- **What it runs.** A small Kestrel plugin of its own, built from the plugin's real parts (the store on a temp
+- **What it runs.** A small Watcher plugin of its own, built from the plugin's real parts (the store on a temp
   database, the heard-call ingest, the sighting-and-call linker, the detection-box recorder), next to the dashboard's
   test page. It rebuilds the test page first, so it shows your current dashboard code. Ctrl-C stops it and deletes its
   temp folder (under `$CODY_DATA_SCRATCH`, else the system temp folder).
 - **Heard.** Type a few letters of an animal and pick it. The bench sends a message shaped like BirdNET-Go's MQTT
   message (BirdNET v3.0, Perch, old 2.4 or none; "the two disagree"; tagged "unlikely"; common, rare or unknown occurrence; a clip name)
-  through the plugin's own reader. You see the tier Kestrel gives it (Likely, Possible, Check), repeats and first-ever
+  through the plugin's own reader. You see the tier Watcher gives it (Likely, Possible, Check), repeats and first-ever
   flags. An insect call is dropped, as the real plugin does.
 - **Seen.** An animal walks across a camera, 12 detection events with a moving box (named after the first second,
   with a second unnamed animal passing), plus a 3 second clip. Open the visit and switch the box button on to check the
@@ -334,30 +369,30 @@ node --experimental-strip-types tools/kestrel_bench/bench.mjs serve      # then 
   `bench.mjs search card`, `bench.mjs hear "great horned owl" --model disagree`, `bench.mjs hear "winter wren" --unlikely`, `bench.mjs see coyote --camera 103` (`--frames 2` a brief sighting, `--still` a motionless animal that is held as a fixed object after three of them, `--person` a person at the animal),
   `bench.mjs again | drop | reset | state`; `--json` gives the raw answer.
 - **Species** come from `classifier/species/atlanta.json` (what a camera can name) merged with
-  `tools/kestrel_bench/data/birdnet-go-labels.txt`, a snapshot of the BirdNET-Go add-on's range-filter list (refresh it
+  `tools/watcher_bench/data/birdnet-go-labels.txt`, a snapshot of the BirdNET-Go add-on's range-filter list (refresh it
   by saving that list's `label` fields over the file).
-- **The test page can show it without the bench page:** `/kestrel/wildlife?bench=1` reads the bench's data.
+- **The test page can show it without the bench page:** `/watcher/wildlife?bench=1` reads the bench's data.
   Visits made in the bench can be opened and corrected there like the fixtures; the correction stays in the page.
-- **Tests:** `node --experimental-strip-types --test tools/kestrel_bench/test/*.test.mjs` checks every message and
+- **Tests:** `node --experimental-strip-types --test tools/watcher_bench/test/*.test.mjs` checks every message and
   event shape against the plugin's real readers and runs the sandbox end to end.
 - **Not covered:** it does not publish to a real MQTT broker, and BirdNET-Go's live message shape could not be captured
   (the broker wants a login), so the message follows what the plugin reads (`scrypted-plugin/src/heard.ts`).
 
 ## Licences
 
-- Kestrel code: MIT ([LICENSE](LICENSE)).
+- Watcher code: MIT ([LICENSE](LICENSE)).
 - EVA-02 iNat21 weights (timm): CC BY-NC 4.0 — personal, non-commercial use; the
   exported classifier inherits this.
 - Inter typeface (`tools/fonts`): SIL Open Font License.
 - BirdNET-Go and its models keep their own licences.
 - Reference recordings belong to their recordists (Xeno-canto: Creative Commons,
   mostly BY-NC-SA; iNaturalist: the observer's licence, sometimes all rights
-  reserved). Kestrel names the recordist and links to the recording's page; it is for
+  reserved). Watcher names the recordist and links to the recording's page; it is for
   personal, non-commercial listening.
 - Reference photos belong to their photographers (iNaturalist: the photographer's
   licence, often all rights reserved; Wikipedia: the Wikimedia Commons licence, shown
-  with the picture). Kestrel names the photographer and links to the source; it is for
+  with the picture). Watcher names the photographer and links to the source; it is for
   personal, non-commercial viewing.
 - Species descriptions are the opening sentences of the species' Wikipedia article, shared under
-  CC BY-SA 4.0 ([creativecommons.org](https://creativecommons.org/licenses/by-sa/4.0/)). Kestrel
+  CC BY-SA 4.0 ([creativecommons.org](https://creativecommons.org/licenses/by-sa/4.0/)). Watcher
   credits Wikipedia and links to the article.
