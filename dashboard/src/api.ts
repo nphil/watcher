@@ -297,7 +297,7 @@ export function cameraPicture(camera: Camera): string | null {
 
 export function routeView(config: KestrelCardConfig): KestrelCardConfig["view"] {
   const path = window.location.pathname.replace(/\/+$/, "").split("/").pop();
-  if (path === "visit" || path === "live" || path === "wildlife" || path === "insights") return path;
+  if (path === "visit" || path === "live" || path === "wildlife" || path === "insights" || path === "people") return path;
   return config.view ?? "live";
 }
 

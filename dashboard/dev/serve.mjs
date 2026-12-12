@@ -48,6 +48,22 @@ const PHOTO_INFO = {
 };
 const HEADERS = { "Cache-Control": "no-store" };
 
+/** A made-up face for the People fixtures: a coloured head from the id, so the same link always draws the same one. No real picture is ever used. */
+function madeUpFace(id, kind) {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  const night = id.endsWith("-night");
+  const skin = night ? "hsl(0 0% 62%)" : `hsl(${20 + (hash >> 3) % 25} ${40 + (hash >> 5) % 25}% ${48 + (hash >> 7) % 28}%)`;
+  const back = night ? "hsl(0 0% 22%)" : `hsl(${hue} 30% 80%)`;
+  const hair = night ? "hsl(0 0% 20%)" : `hsl(${(hash >> 9) % 40} 40% ${14 + (hash >> 11) % 30}%)`;
+  const wide = kind === "person_photo" || kind === "person_camera";
+  const view = wide ? "0 0 160 120" : "0 0 100 100";
+  const cx = wide ? 80 : 50;
+  const scale = wide ? 0.72 : 1;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}"><rect width="100%" height="100%" fill="${back}"/><g transform="translate(${cx} ${wide ? 64 : 52}) scale(${scale})"><path d="M-42 70 Q-42 30 0 30 Q42 30 42 70Z" fill="${night ? "hsl(0 0% 34%)" : `hsl(${(hue + 150) % 360} 35% 40%)`}"/><ellipse cx="0" cy="-6" rx="25" ry="31" fill="${skin}"/><path d="M-27 -10 Q-26 -42 0 -40 Q26 -42 27 -10 Q14 -26 0 -24 Q-14 -26 -27 -10Z" fill="${hair}"/><circle cx="-9" cy="-4" r="3" fill="#2a2a2a"/><circle cx="9" cy="-4" r="3" fill="#2a2a2a"/><path d="M-8 14 Q0 20 8 14" stroke="#2a2a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/></g></svg>`;
+}
+
 /** Sends `file` with Range support (Chromium will not play a video or seek audio without it). */
 function sendFile(request, response, file) {
   const size = statSync(file).size;
@@ -107,6 +123,8 @@ function handle(request, response, options) {
       return response.writeHead(200, { ...HEADERS, "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(info));
     }
     if (media[1] === "birdnet_spectrogram") return spectrogram(request, response, media[2]);
+    if (/^person_(photo|face|ref|camera)$/.test(media[1])) return response.writeHead(200, { ...HEADERS, "Content-Type": "image/svg+xml" }).end(madeUpFace(media[2], media[1]));
+    if (media[1] === "person_clip") return sendFile(request, response, clipFile(media[2], options.localDir));
     return sendFile(request, response, media[1] === "clip" ? clipFile(media[2], options.localDir) : join(devDir, "fixtures", MEDIA_FILE[media[1]] ?? "placeholder.svg"));
   }
   if (path.startsWith("/api/")) return deny(response, 404, "not found");

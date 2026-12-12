@@ -25,7 +25,8 @@ if (bundles.length !== 1) throw new Error(`Expected one JavaScript bundle; got $
 const bytes = bundles[0].contents;
 const gzipBytes = gzipSync(bytes, { level: 9 }).byteLength;
 // The budget was 96 KiB (90.8 KB gzipped at 1.4.1). The wildlife features (periods, species facts, spectrograms, the two cards and their editors) add about 10.9 KB: 101.7 KB now.
-const budgetBytes = 112 * 1024;
+// Raised to 120 KiB for the People tab (visits, teaching, the manager and the settings): about 8 KB gzipped on top of the 110.8 KB before it (121.6 KB now).
+const budgetBytes = 120 * 1024;
 if (gzipBytes > budgetBytes) throw new Error(`Kestrel bundle is ${gzipBytes} bytes gzipped; limit is ${budgetBytes} bytes.`);
 const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 const filename = `kestrel.${digest}.js`;

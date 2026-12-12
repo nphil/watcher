@@ -3,6 +3,7 @@ import { mountHa, themeFromQuery, type DockedSidebar, type MiniHa } from "./ha/m
 import { PANEL_PREFIX, haNavigate } from "./ha/panel.ts";
 import { THEME_NAMES } from "./ha/theme.ts";
 import { detailAnswer, highlightsAnswer, recordingsAnswer, speciesAnswer, type WildlifeFixtures } from "./wildlife-fixtures.ts";
+import { PEOPLE_WS_TYPES, createPeopleFixtures } from "./people-fixtures.ts";
 import "./cards-page.ts";
 import type { Camera, DetectionBox, DetectionFrame, Health, ModelCall, RangeFilter, RecordingRetention, ReferenceClip, ReferenceSounds, RetentionChoice, Settings, Species, Visit, VisitDetections } from "../src/types.ts";
 
@@ -231,7 +232,7 @@ function referenceAnswer(name: string): ReferenceSounds {
 // in sessionStorage for this tab, and are removed from the address, so the panel's own addresses stay exactly /kestrel/<view>[?s=|?v=] and a
 // reload keeps the theme and the signing epoch (the server did not restart because the page did).
 const SETTINGS_KEY = "kestrel-harness";
-const SETTING_NAMES = ["theme", "epoch", "toolbar", "sidebar", "kiosk", "safe", "latency", "admin", "clipfail", "clipdelay", "clip", "keep", "bench", "quiet", "cards", "fail", "about", "spectrogram", "recordings", "retentionfail", "alerts", "stale", "checker"];
+const SETTING_NAMES = ["theme", "epoch", "toolbar", "sidebar", "kiosk", "safe", "latency", "admin", "clipfail", "clipdelay", "clip", "keep", "bench", "quiet", "cards", "fail", "about", "spectrogram", "recordings", "retentionfail", "alerts", "stale", "checker", "people", "engine"];
 const settings0: Record<string, string> = (() => {
   try { return JSON.parse(window.sessionStorage.getItem(SETTINGS_KEY) ?? "{}") as Record<string, string>; } catch { return {}; }
 })();
@@ -333,8 +334,11 @@ function answerAlert(type: string, message: Record<string, unknown>): unknown {
   return { ...current, species: target === "not_animal" ? "Not an animal" : target, status: type === "kestrel/visit/confirm" ? "confirmed" : target === "not_animal" ? "not_animal" : target === "unknown" ? "unknown" : "corrected" };
 }
 
+const peopleAnswer = createPeopleFixtures(now);
+
 function answer(message: Record<string, unknown>): unknown {
   const type = String(message.type ?? "");
+  if (type.startsWith("kestrel/people/")) return peopleAnswer(message, { fails, setting });
   let result: unknown;
   if (type === "kestrel/cameras") result = cameras;
     else if ((type === "kestrel/visit/correct" || type === "kestrel/visit/confirm" || type === "kestrel/visit/undo" || type === "kestrel/visit") && alertId(message)) result = answerAlert(type, message);
@@ -454,7 +458,7 @@ function answer(message: Record<string, unknown>): unknown {
   return result;
 }
 
-const WS_TYPES = ["kestrel/cameras", "kestrel/visits", "kestrel/visit", "kestrel/visit/correct", "kestrel/visit/confirm", "kestrel/visit/undo", "kestrel/review", "kestrel/species", "kestrel/species/detail", "kestrel/species/description", "kestrel/species/reference", "kestrel/highlights", "kestrel/recordings", "kestrel/labels", "kestrel/health", "kestrel/settings/get", "kestrel/settings/set", "kestrel/range_filter/get", "kestrel/range_filter/set", "kestrel/recording/keep/get", "kestrel/recording/keep/set", "kestrel/recording_retention/get", "kestrel/recording_retention/set", "kestrel/clips/storage", "kestrel/clips/delete"];
+const WS_TYPES = [...PEOPLE_WS_TYPES, "kestrel/cameras", "kestrel/visits", "kestrel/visit", "kestrel/visit/correct", "kestrel/visit/confirm", "kestrel/visit/undo", "kestrel/review", "kestrel/species", "kestrel/species/detail", "kestrel/species/description", "kestrel/species/reference", "kestrel/highlights", "kestrel/recordings", "kestrel/labels", "kestrel/health", "kestrel/settings/get", "kestrel/settings/set", "kestrel/range_filter/get", "kestrel/range_filter/set", "kestrel/recording/keep/get", "kestrel/recording/keep/set", "kestrel/recording_retention/get", "kestrel/recording_retention/set", "kestrel/clips/storage", "kestrel/clips/delete"];
 let ha: MiniHa;
 let readyTimer: number | undefined;
 

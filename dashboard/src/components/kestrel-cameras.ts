@@ -25,6 +25,7 @@ import "./kestrel-alert-review.ts";
 import "./kestrel-keep-recording.ts";
 import "./kestrel-live-player.ts";
 import "./kestrel-recording-extras.ts";
+import "./kestrel-people.ts";
 import "./kestrel-settings-sheet.ts";
 import "./kestrel-clip-confirm.ts";
 import "./kestrel-detection-boxes.ts";
@@ -33,10 +34,11 @@ import { forgetReferenceCache } from "./kestrel-reference-sound.ts";
 import type { KestrelLivePlayer } from "./kestrel-live-player.ts";
 import type { KestrelSpeciesSheet } from "./kestrel-species-sheet.ts";
 import type { KestrelAlertReview } from "./kestrel-alert-review.ts";
+import type { KestrelPeople } from "./kestrel-people.ts";
 import type { KestrelSettingsSheet } from "./kestrel-settings-sheet.ts";
 
 /** Views that stay in the page once shown, hidden while away, so coming back costs a repaint, not a rebuild. */
-type CachedView = "live" | "wildlife" | "insights";
+type CachedView = "live" | "wildlife" | "insights" | "people";
 type View = CachedView | "visit";
 type PendingUndo = { visitId: string; before?: Visit | null };
 interface Route { view: View; visitId: string | null; species: string | null }
@@ -45,6 +47,7 @@ const TABS = [
   { id: "live", label: "Live", icon: "mdi:cctv" },
   { id: "wildlife", label: "Wildlife", icon: "mdi:paw" },
   { id: "insights", label: "AI check-up", icon: "mdi:heart-pulse" },
+  { id: "people", label: "People", icon: "mdi:account-group" },
 ] as const satisfies readonly { id: CachedView; label: string; icon: string }[];
 const NO_DESTINATIONS: readonly LuDestination[] = [];
 /** How long Live keeps streaming after another view is opened: long enough for the new view to paint first. */
@@ -272,7 +275,7 @@ export class KestrelCameras extends LitElement {
     this._hass = value;
     // Home Assistant hands over a new `hass` for every change in the house: the children that need it get it directly, and the
     // panel itself only renders again when something it draws changed (see `shouldUpdate`).
-    for (const child of this.renderRoot?.querySelectorAll<LuAppShell | KestrelLivePlayer | KestrelSpeciesSheet | KestrelSettingsSheet>("kestrel-lu-app-shell, kestrel-live-player, kestrel-species-sheet, kestrel-settings-sheet") ?? []) child.hass = value;
+    for (const child of this.renderRoot?.querySelectorAll<LuAppShell | KestrelLivePlayer | KestrelSpeciesSheet | KestrelSettingsSheet | KestrelPeople>("kestrel-lu-app-shell, kestrel-live-player, kestrel-species-sheet, kestrel-settings-sheet, kestrel-people") ?? []) child.hass = value;
     this.requestUpdate("hass", previous);
     // The reconnect watch follows the connection; it is told when the connection object changes, because the panel may not render for this.
     if (value?.connection !== previous?.connection) this._link.hostUpdate();
@@ -600,6 +603,10 @@ export class KestrelCameras extends LitElement {
       if (this._view === "insights") void this._loadHealth();
       return;
     }
+    if (event.type === "person_visit_new" || event.type === "person_visit_updated" || event.type === "person_visit_deleted" || event.type === "people_changed") {
+      this.renderRoot.querySelector<KestrelPeople>("kestrel-people")?.onPush(event.type);
+      return;
+    }
     if (event.type === "visit_deleted") {
       const data = event.data as Record<string, unknown> | null;
       const id = data && (data.id ?? data.visit_id);
@@ -654,11 +661,11 @@ export class KestrelCameras extends LitElement {
     const generation = this._generation;
     const view = this._view;
     // Only show a loading state when there is nothing to show yet; otherwise refresh behind what's on screen.
-    this._loading = view === "live" ? !this._cameras.length : view === "wildlife" ? !this._species.length : view === "visit" ? !this._visit : !this._health && !this._review.length;
+    this._loading = view === "people" ? false : view === "live" ? !this._cameras.length : view === "wildlife" ? !this._species.length : view === "visit" ? !this._visit : !this._health && !this._review.length;
     try {
       await this._loadView(view, generation);
     } catch {
-      if (this._isActive(generation)) this._setError(`Kestrel couldn't load ${view === "insights" ? "the check-up" : view === "visit" ? "this visit" : view === "wildlife" ? "wildlife records" : "the cameras"}. Check the connection and try again.`);
+      if (this._isActive(generation)) this._setError(`Kestrel couldn't load ${view === "insights" ? "the check-up" : view === "people" ? "people" : view === "visit" ? "this visit" : view === "wildlife" ? "wildlife records" : "the cameras"}. Check the connection and try again.`);
     } finally {
       if (this._isActive(generation)) this._loading = false;
     }
@@ -666,6 +673,7 @@ export class KestrelCameras extends LitElement {
 
   /** Loads what `view` shows. Rejects when the main request failed. */
   private async _loadView(view: View, generation: number): Promise<void> {
+    if (view === "people") return; // the People tab loads and refreshes itself
     if (view === "live") await this._loadCameras(generation);
     else if (view === "visit") {
       if (this._visitId) await this._loadVisit(this._visitId, generation);
@@ -1197,7 +1205,7 @@ export class KestrelCameras extends LitElement {
 
   private _onNavigate = (event: CustomEvent<LuNavigateDetail>): void => {
     const id = event.detail.id;
-    if (id === "live" || id === "wildlife" || id === "insights") this._goTab(id);
+    if (id === "live" || id === "wildlife" || id === "insights" || id === "people") this._goTab(id);
   };
 
   private _openCamera(id: string): void { this._selectedCamera = id; this._goTab("live"); }
@@ -1367,6 +1375,11 @@ export class KestrelCameras extends LitElement {
   }
 
   private _onVisitReferenceImageError(): void { this._visitReferencePhotoFailed = true; }
+
+  /** The People tab loads and refreshes itself; the panel hands it `hass` and the server's person events. */
+  private _renderPeople() {
+    return html`<div class="page"><kestrel-people .hass=${this._hass} .history=${this._isPanel} @toast=${(event: Event) => this._say((event as CustomEvent<ToastOptions>).detail)}></kestrel-people></div>`;
+  }
 
   private _renderInsights() {
     if (this._loading && !this._health && !this._review.length) {
@@ -1608,7 +1621,7 @@ export class KestrelCameras extends LitElement {
     if (view === "visit") return this._view === "visit" ? this._renderVisit() : nothing;
     let content: TemplateResult | undefined;
     if (this._view === view || (view === "live" && this._liveIsPaused() !== this._frozenLivePaused)) {
-      content = view === "live" ? this._renderLive() : view === "wildlife" ? this._renderWildlife() : this._renderInsights();
+      content = view === "live" ? this._renderLive() : view === "wildlife" ? this._renderWildlife() : view === "people" ? this._renderPeople() : this._renderInsights();
       if (view === "live") this._frozenLivePaused = this._liveIsPaused();
       this._frozen.set(view, content);
     } else content = this._frozen.get(view);
