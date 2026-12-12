@@ -302,10 +302,11 @@ def _redact(data: object, to_redact: set) -> object:
 def _install_stubs() -> None:
     _module("homeassistant")
     _module("homeassistant.core", HomeAssistant=HomeAssistant, callback=lambda fn: fn)
+    _module("homeassistant.exceptions", ConfigEntryNotReady=type("ConfigEntryNotReady", (Exception,), {}))
     _module(
         "homeassistant.config_entries",
         ConfigEntry=type("ConfigEntry", (), {}),
-        ConfigEntryState=enum.Enum("ConfigEntryState", "LOADED NOT_LOADED"),
+        ConfigEntryState=enum.Enum("ConfigEntryState", "LOADED NOT_LOADED SETUP_RETRY SETUP_IN_PROGRESS FAILED_UNLOAD"),
         ConfigFlow=_FlowBase,
         ConfigFlowResult=dict,
         OptionsFlowWithReload=_FlowBase,
