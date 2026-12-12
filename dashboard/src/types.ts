@@ -73,7 +73,10 @@ export interface ModelCall {
 }
 
 /** The camera alert decision Kestrel made when a new camera visit was created; absent on older visits and on heard ones. */
-export interface SeenAlert { allowed: boolean; reason: "allowed" | "muted" | "camera_off" | "unnamed" | "checker" }
+export interface SeenAlert { allowed: boolean; reason: "allowed" | "muted" | "camera_off" | "unnamed" | "checker" | "pending" | "brief" | "fixed_object" | "person" }
+
+/** Which pile the alert review puts a visit in, and why (the plugin decides; only on a camera-alert review list). */
+export interface ReviewSuggestion { group: "uncertain" | "likely_not_animal" | "likely_real"; why?: "brief" | "fixed_object" | "person" | "track" }
 
 export interface Visit {
   id: string;
@@ -92,6 +95,9 @@ export interface Visit {
   firstEver: boolean;
   muted: boolean;
   seenAlert?: SeenAlert;
+  /** Set when the answer was given by accepting a whole group of the alert review at once. */
+  bulkAnswered?: boolean;
+  reviewGroup?: ReviewSuggestion;
   /** A camera visit's picture revision: it moves on whenever a better detection replaces the photo. An answer names the revision it was given about, so it is not taken for a picture the person never saw. Absent from an older plugin and on heard visits. */
   cropRevision?: number;
   audio?: string | null;

@@ -1,7 +1,7 @@
 import { BASE_CSS, type ToastOptions } from "lucent-ha";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { api, asVisit, isStalePicture, visitCrop, visitPage, visitSnapshot } from "../api.ts";
-import { answerForKey, answerForSwipe, canSayRight, isConfirmable, type ReviewAnswer } from "../alert-review.ts";
+import { answerForKey, answerForSwipe, canSayRight, heldReason, isConfirmable, reviewPiles, whySummary, type ReviewAnswer } from "../alert-review.ts";
 import { ago } from "../format.ts";
 import type { HomeAssistant, Visit } from "../types.ts";
 
@@ -27,6 +27,7 @@ export class KestrelAlertReview extends LitElement {
     _busy: { state: true },
     _broken: { state: true },
     _drag: { state: true },
+    _excluded: { state: true },
   };
 
   declare hass: HomeAssistant | undefined;
@@ -38,6 +39,8 @@ export class KestrelAlertReview extends LitElement {
   declare _busy: boolean;
   declare _broken: string | null;
   declare _drag: { x: number; y: number } | null;
+  /** Visits taken out of a group by a tap on their picture; they are answered one by one instead. */
+  declare _excluded: Set<string>;
   private _start: { x: number; y: number; id: number } | null = null;
   private _loadedFor: string | null | undefined = undefined;
   private _refilling = false;
@@ -52,6 +55,7 @@ export class KestrelAlertReview extends LitElement {
     this._busy = false;
     this._broken = null;
     this._drag = null;
+    this._excluded = new Set();
   }
 
   connectedCallback(): void {
@@ -72,7 +76,7 @@ export class KestrelAlertReview extends LitElement {
   }
 
   private get _current(): Visit | undefined {
-    return this._queue.find((visit) => !this._skipped.has(visit.id));
+    return reviewPiles(this._queue, this._skipped, this._excluded).single[0];
   }
 
   private async _fetch(): Promise<Visit[]> {
@@ -148,7 +152,7 @@ export class KestrelAlertReview extends LitElement {
     if (!this.hass) return;
     try {
       const fresh = asVisit(await api.visit(this.hass, visitId));
-      if (fresh) this._queue = this._queue.map((item) => item.id === visitId ? { ...fresh, seenAlert: item.seenAlert } : item);
+      if (fresh) this._queue = this._queue.map((item) => item.id === visitId ? { ...fresh, seenAlert: item.seenAlert, reviewGroup: item.reviewGroup } : item);
     } catch {
       // The next refill shows the visit as it is by then.
     }
@@ -158,13 +162,69 @@ export class KestrelAlertReview extends LitElement {
     if (!this.hass) return;
     try {
       const restored = asVisit(await api.undo(this.hass, visit.id));
-      this._queue = [{ ...(restored ?? visit), seenAlert: visit.seenAlert }, ...this._queue.filter((item) => item.id !== visit.id)];
+      this._queue = [{ ...(restored ?? visit), seenAlert: visit.seenAlert, reviewGroup: visit.reviewGroup }, ...this._queue.filter((item) => item.id !== visit.id)];
       this._skipped = new Set([...this._skipped].filter((id) => id !== visit.id));
       this._say({ message: "Undone", durationMs: 3500 });
       this._emit("saved");
     } catch {
       this._say({ message: "Undo is no longer available. The visit may have updated.", kind: "error", durationMs: 5000 });
     }
+  }
+
+  private _toggleExcluded(visitId: string): void {
+    const next = new Set(this._excluded);
+    if (next.has(visitId)) next.delete(visitId); else next.add(visitId);
+    this._excluded = next;
+  }
+
+  /** Accepts a whole group: each visit is answered like a one-by-one answer, marked as answered in bulk. It stops at the first one that fails and says
+   * how many were saved; the rest stay in the group. Every answer can be undone together for 10 seconds. */
+  private async _acceptGroup(group: "notAnimal" | "real"): Promise<void> {
+    const hass = this.hass;
+    if (!hass || this._busy) return;
+    const members = reviewPiles(this._queue, this._skipped, this._excluded)[group];
+    if (!members.length) return;
+    this._busy = true;
+    const saved: Visit[] = [];
+    let stale = false;
+    try {
+      for (const visit of members) {
+        if (group === "real") await api.confirm(hass, visit.id, false, visit.cropRevision, true);
+        else await api.correct(hass, visit.id, "not_animal", visit.cropRevision, true);
+        saved.push(visit);
+      }
+    } catch (error) {
+      stale = isStalePicture(error);
+    }
+    this._busy = false;
+    if (saved.length) {
+      const done = new Set(saved.map((visit) => visit.id));
+      this._queue = this._queue.filter((item) => !done.has(item.id));
+      const what = group === "real" ? "Confirmed" : "Marked as not an animal";
+      this._say({ message: `${what}: ${saved.length} ${saved.length === 1 ? "visit" : "visits"}`, kind: "success", actionLabel: "Undo", onAction: () => void this._undoGroup(saved), durationMs: 10_000 });
+      this._emit("saved");
+    }
+    if (saved.length < members.length) {
+      this._say({ message: stale ? "A picture changed while you were answering. The rest are still here, so look again." : saved.length ? `Saved ${saved.length} of ${members.length}. The rest weren't saved. Try again.` : "That answer wasn't saved. Try again.", kind: "error", durationMs: 6000 });
+      void this._refill();
+    }
+  }
+
+  private async _undoGroup(visits: readonly Visit[]): Promise<void> {
+    if (!this.hass) return;
+    const back: Visit[] = [];
+    for (const visit of visits) {
+      try {
+        const restored = asVisit(await api.undo(this.hass, visit.id));
+        back.push({ ...(restored ?? visit), seenAlert: visit.seenAlert, reviewGroup: visit.reviewGroup });
+      } catch { /* its undo window ended; it stays answered */ }
+    }
+    if (back.length) {
+      const ids = new Set(back.map((visit) => visit.id));
+      this._queue = [...back, ...this._queue.filter((item) => !ids.has(item.id))];
+      this._emit("saved");
+    }
+    this._say(back.length === visits.length ? { message: "Undone", durationMs: 3500 } : { message: "Undo is no longer available for some of them.", kind: "error", durationMs: 5000 });
   }
 
   private _showSkipped(): void { this._skipped = new Set(); void this._refill(); }
@@ -221,10 +281,37 @@ export class KestrelAlertReview extends LitElement {
     .who span { color: var(--lu-ink-2); font-size: var(--lu-type-label); }
     .answers { display: flex; flex-wrap: wrap; gap: var(--lu-space-2); }
     .more { display: flex; flex-wrap: wrap; gap: var(--lu-space-2); }
+    .group { display: grid; gap: var(--lu-space-3); max-width: 40rem; margin: 0 auto var(--lu-space-4); padding: var(--lu-space-4); }
+    .group h4 { margin: 0; font-size: var(--lu-type-body); font-weight: 620; }
+    .group .why { color: var(--lu-ink-2); font-size: var(--lu-type-label); }
+    .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--lu-space-2); min-width: 0; }
+    .thumb { position: relative; display: block; width: 100%; min-width: 0; padding: 0; border: 2px solid transparent; border-radius: var(--lu-radius-control, 8px); overflow: hidden; background: none; cursor: pointer; font: inherit; color: inherit; }
+    .thumb img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+    .thumb.out { border-color: var(--lu-ink-3); }
+    .thumb.out img { opacity: .35; }
+    .thumb small { position: absolute; inset: auto 0 0 0; padding: 2px var(--lu-space-1); background: rgb(0 0 0 / .6); color: #fff; font-size: var(--lu-type-caption); text-align: left; }
+    .thumb:focus-visible { outline: 2px solid var(--lu-accent, currentColor); outline-offset: 2px; }
     .keys { color: var(--lu-ink-3); font-size: var(--lu-type-caption); }
     @media (hover: none) { .keys { display: none; } }
     @media (prefers-reduced-motion: reduce) { .picture { transition: none; } }
   `];
+
+  private _renderGroup(group: "notAnimal" | "real", members: readonly Visit[]) {
+    if (!members.length) return nothing;
+    const notAnimal = group === "notAnimal";
+    const title = notAnimal ? "Probably not animals" : "Probably real animals";
+    const detail = notAnimal ? whySummary(members) : "followed for a while, moved, and named with confidence";
+    const action = notAnimal ? `Not an animal: all ${members.length}` : `Species is right: all ${members.length}`;
+    return html`<article class="sheet group" aria-label=${title} aria-busy=${this._busy ? "true" : "false"}>
+      <div><h4>${title} · ${members.length}</h4><p class="why">${detail}</p></div>
+      <div class="thumbs">${members.map((visit) => {
+        const src = visitCrop(visit) ?? visitSnapshot(visit) ?? "";
+        return html`<button type="button" class="thumb" aria-label=${`${visit.species || UNIDENTIFIED}, ${ago(visit.startedAt)}. Tap to answer it separately`} @click=${() => this._toggleExcluded(visit.id)}>${src ? html`<img src=${src} alt="" loading="lazy">` : nothing}<small>${ago(visit.startedAt)}</small></button>`;
+      })}</div>
+      <p class="keys">Tap a picture to take it out and answer it yourself.</p>
+      <div class="answers"><kestrel-lu-button kind=${notAnimal ? "secondary" : "primary"} icon=${notAnimal ? "mdi:close" : "mdi:check"} label=${action} ?disabled=${this._busy} @click=${() => void this._acceptGroup(group)}></kestrel-lu-button></div>
+    </article>`;
+  }
 
   render() {
     const close = html`<kestrel-lu-button kind="quiet" label="Done" @click=${() => this._emit("close")}></kestrel-lu-button>`;
@@ -232,21 +319,27 @@ export class KestrelAlertReview extends LitElement {
     if (this._phase === "failed") {
       return html`<section class="sheet card"><kestrel-lu-state kind="empty" icon="mdi:cloud-alert" heading="Camera alerts didn't load" message="Kestrel couldn't reach the server."><div slot="action" class="more"><kestrel-lu-button kind="secondary" label="Try again" @click=${() => void this._load()}></kestrel-lu-button>${close}</div></kestrel-lu-state></section>`;
     }
+    const piles = reviewPiles(this._queue, this._skipped, this._excluded);
+    const groups = html`${this._renderGroup("notAnimal", piles.notAnimal)}${this._renderGroup("real", piles.real)}`;
     const visit = this._current;
+    if (!visit && (piles.notAnimal.length || piles.real.length)) {
+      return html`<section aria-label="Review camera alerts"><div class="head"><h3>Review camera alerts</h3><div class="chips">${close}</div></div>${groups}</section>`;
+    }
     if (!visit) {
       const skipped = this._queue.length > 0;
       return html`<section class="sheet card"><kestrel-lu-state kind="empty" icon="mdi:check-circle-outline" heading=${skipped ? "Only skipped visits are left" : "All caught up"} message=${skipped ? "Skipped visits stay unanswered." : "No recent camera visits need a verdict."}><div slot="action" class="more">${skipped ? html`<kestrel-lu-button kind="secondary" label="Show skipped" @click=${this._showSkipped}></kestrel-lu-button>` : nothing}${close}</div></kestrel-lu-state></section>`;
     }
-    const left = this._queue.filter((item) => !this._skipped.has(item.id)).length;
+    const left = piles.single.length;
     const src = visitCrop(visit) ?? visitSnapshot(visit) ?? "";
     const broken = this._broken === visit.id || !src;
     const held = visit.seenAlert ? !visit.seenAlert.allowed : false;
     const shift = this._drag ? `transform: translate(${this._drag.x}px, ${this._drag.y}px) rotate(${this._drag.x / 40}deg)` : "";
     const sentinel = !isConfirmable(visit.species);
     const name = sentinel ? "No species yet" : visit.species || UNIDENTIFIED;
+    const why = heldReason(visit);
     return html`<section aria-label="Review camera alerts">
       <div class="head"><h3>Review camera alerts</h3><div class="chips">
-        ${visit.seenAlert ? html`<kestrel-lu-chip kind=${held ? "neutral" : "info"} label=${held ? "Held back" : "Alert allowed"}></kestrel-lu-chip>` : nothing}
+        ${visit.seenAlert ? html`<kestrel-lu-chip kind=${held ? "neutral" : "info"} label=${held ? (why ? `Held back: ${why}` : "Held back") : "Alert allowed"}></kestrel-lu-chip>` : nothing}
         <kestrel-lu-chip label=${`${left} to go`}></kestrel-lu-chip>${close}</div></div>
       <article class="sheet card" aria-busy=${this._busy ? "true" : "false"}>
         <div class=${`picture${this._drag ? " dragging" : ""}`} style=${shift} @dragstart=${(event: Event) => event.preventDefault()} @pointerdown=${this._onDown} @pointermove=${this._onMove} @pointerup=${this._onUp} @pointercancel=${this._onCancel}>
@@ -268,6 +361,7 @@ export class KestrelAlertReview extends LitElement {
         </div>
         <p class="keys">→ right · ← not an animal · ↑ can't tell · ↓ skip · A animal · C change · O open</p>
       </article>
+      ${groups}
     </section>`;
   }
 }

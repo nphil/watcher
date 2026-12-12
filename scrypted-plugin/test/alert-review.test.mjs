@@ -103,3 +103,12 @@ test('confirming is refused for the two sentinel species only', () => {
     assert.equal(isConfirmableSpecies('Unidentified animal'), true);
     assert.equal(isConfirmableSpecies('Raccoon'), true);
 });
+
+test('a bulk-accepted answer still takes the visit off the review list, and the marker survives in the stored visit', () => withStore(store => {
+    store.saveVisit(visit('bulk', NOW - 1000), media);
+    assert.equal(store.listReview({ now: NOW }).length, 1);
+    const answered = { ...store.getVisit('bulk'), status: 'not_animal', species: 'not_animal', bulkAnswered: true };
+    store.saveVisit(answered, media);
+    assert.equal(store.listReview({ now: NOW }).length, 0);
+    assert.equal(store.getVisit('bulk').bulkAnswered, true);
+}));

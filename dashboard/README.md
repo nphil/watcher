@@ -41,6 +41,7 @@ failure; screenshots in `/tmp/kestrel-smoke/`). Run them as `taskset -c 0-4,8-12
 | Script | Proves |
 |---|---|
 | `dev/smoke/fixture-back.mjs` | Back / Escape order: species sheet is URL-backed (`?s=`), picker and help sheets add one entry and Back closes only them, tabs replace the entry and leaving Live adds one marker entry. Counts entries with the Navigation API. |
+| `dev/smoke/fixture-alert-groups.mjs` | "Review camera alerts" with the obvious visits grouped (`?alerts=groups`): the uncertain card first, "Probably not animals" and "Probably real animals" groups accepted with one tap (marked as bulk answers), a picture tapped out of its group, a group answer undone. |
 | `dev/smoke/fixture-scroll.mjs` | Each tab keeps its own scroll offset; Wildlife scrolled deep survives sheet -> visit -> Back, Back; a visit opened again with another id starts at the top. |
 | `dev/smoke/fixture-reconnect.mjs` | Restart of Home Assistant: last data stays and a quiet "Reconnecting" strip shows; within 5 s every picture, audio link and video link carries the new epoch and is loaded; same after a reload that still has the old saved copy. Counts requests per epoch. |
 | `dev/smoke/fixture-stale-link.mjs` | A signed link dies WITHOUT the socket dropping (`rotateKey()`): a refused visit clip makes the panel fetch fresh links (video on the new epoch within 5 s, the old link not asked for again); a recording player whose link ran out (read from its token, nobody asked) is refreshed when it is pressed. |

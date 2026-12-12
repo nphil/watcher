@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import type { StatementSync } from 'node:sqlite';
+import type { ReviewSuggestion } from './review-groups';
 import type { TrackBox, TrackSample, VisitTrack } from './track';
 
 export type VisitKind = 'seen' | 'heard';
@@ -79,6 +80,10 @@ export interface Visit {
     notify: boolean;
     // Set only on seen visits created after per-camera alert modes existed; `notify` of such a visit always equals `seenAlert.allowed`.
     seenAlert?: SeenAlert;
+    // Set when a person's answer came from accepting a whole group at once in the camera-alert review (it still counts as their answer).
+    bulkAnswered?: boolean;
+    // Only on a camera-alert review list: which pile the visit belongs to and why (review-groups.ts). Never stored.
+    reviewGroup?: ReviewSuggestion;
     // Which picture of a seen visit this is: starts at 0 and goes up each time a better detection replaces the saved photo in place. A person's answer
     // is bound to the revision they looked at, and a picture's vector only ever stands for the revision it was made from.
     cropRevision?: number;
