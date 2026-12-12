@@ -1,7 +1,7 @@
 # Kestrel dashboard
 
 Lit 3 + strict TypeScript, bundled by esbuild into `../custom_components/kestrel/frontend/kestrel.<hash>.js`
-(budget: 80 KB gzipped; the build fails above it; about 75 KB today).
+(budget: 120 KiB gzipped; the build fails above it; about 118.7 KiB (121.6 KB) today).
 
 | Command | What it does |
 |---|---|
@@ -40,6 +40,7 @@ failure; screenshots in `/tmp/kestrel-smoke/`). Run them as `taskset -c 0-4,8-12
 
 | Script | Proves |
 |---|---|
+| `dev/smoke/fixture-people.mjs` | The People tab (screenshots in `/tmp/kestrel-people/`, `--size 390x844`, `--theme glass-dark`): 20 checks on the visits list and its filters, the visit sheet and each teach answer (the command carries the visit, action, person and face), a refused answer's note, the person sheet (rename, merge ask, two-step deletes), settings, and the empty, off and error states. Fake server: `dev/people-fixtures.ts` (made-up people Alex, Sam, Jordan, Casey; no real faces) behind `kestrel/people/*`, pictures from `madeUpFace` in `dev/serve.mjs`. Harness settings: `people=empty|off`, `engine=error`, `fail=peopleteach|peoplesave`. |
 | `dev/smoke/fixture-back.mjs` | Back / Escape order: species sheet is URL-backed (`?s=`), picker and help sheets add one entry and Back closes only them, tabs replace the entry and leaving Live adds one marker entry. Counts entries with the Navigation API. |
 | `dev/smoke/fixture-alert-groups.mjs` | "Review camera alerts" with the obvious visits grouped (`?alerts=groups`): the uncertain card first, "Probably not animals" and "Probably real animals" groups accepted with one tap (marked as bulk answers), a picture tapped out of its group, a group answer undone. |
 | `dev/smoke/fixture-scroll.mjs` | Each tab keeps its own scroll offset; Wildlife scrolled deep survives sheet -> visit -> Back, Back; a visit opened again with another id starts at the top. |
@@ -61,6 +62,7 @@ The panel is built on the shared toolkit [lucent-ha](https://github.com/nphil/lu
 menu button, navigation that follows the panel's size), view stack (each tab keeps its scroll), sheet, image, audio list and the rest come from it,
 registered once under the `kestrel-lu-` prefix in `src/main.ts`. Colours, spacing and motion are `--lu-*` tokens that follow the live Home Assistant theme.
 
+- `src/people.ts` + `src/components/kestrel-people.ts` the People tab (who came to the doors): Recent visits (filters All / Known / Unknown / To review, a camera select), People (photos, rename, merge, delete) and Settings (per camera Watch on/off and the alert choice Off / Known / Unknown / All; name people at night). `people.ts` is plain functions with no page (readers for the `kestrel/people/*` answers, titles and notes, name checks, merge targets, the visit query); the element draws it, opens the visit sheet (video or photo, "This is X", "Someone new", "Not a face", "Don't know", two-step "Delete visit") and the person sheet, refreshes (debounced 600 ms) on the `person_visit_*` and `people_changed` pushes, and fires `toast`. `kestrel-cameras` hosts it as the `people` tab.
 - `src/components/` Kestrel glue: the panel (`kestrel-cameras`), the species sheet, the live player, and the "Play reference" block (`kestrel-reference-sound`: what a species sounds like, from Xeno-canto or iNaturalist, played through signed Home Assistant links; nothing is asked until it is pressed).
 - `src/ui/` the few Kestrel-only building blocks: self-refreshing live picture, the heard-visit hero.
 - `src/detections.ts` the maths of the detection boxes on a visit video, plain functions with no page; `src/components/kestrel-detection-boxes.ts` draws them (see below).
