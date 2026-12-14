@@ -23,3 +23,6 @@ weights/
 dashboard/out-*/
 audio-eval/preview_eval/proof/result-*/
 .pytest_cache/
+
+# private notes and reports (household details, measurements on real footage): never commit
+docs/private/

@@ -60,6 +60,42 @@ All sets above pass at the 2.0.0 commit.
   the README section "Recorder independence / moving to Frigate" says what a Frigate adapter needs.
 - Secrets: the plugin API key, the audio service key and tokens never go in code, logs, docs or commit messages.
 - Checks run on the code in question only (its tests), not whole-system runs.
+- This repository is public. No names of household members or visitors, no times when people are home or away, and no face
+  pictures in code, docs, tests or commit messages. Those belong in `docs/private/` (ignored by git).
+
+## Private notes on this server (not in git)
+
+- `docs/private/`: the measurement reports behind the December 2026 work (camera and zone audit, false animal alerts, face
+  audit and model comparison, model research, the migration plan, the first live checks) and `HANDOFF.md`, which lists the
+  open decisions with the household details this file leaves out. Read `HANDOFF.md` before continuing People or alert work.
+- `~/.cache/watcher-seed/people-seed/`: the owner-confirmed enrolment photos and `seed.json` used to seed People. The live
+  copy is the plugin's `people.sqlite`; this folder is the way to re-seed after a loss. Never commit it or delete it.
+- `docs/detector-changes.md` (in git): every Scrypted setting changed for this project, old and new value, with the revert.
+
+## State and open work (13 December 2026)
+
+Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief sightings, fixed objects, person-not-animal),
+People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal push from Scrypted itself.
+
+Not yet proven on real events:
+- The alert gate has not seen an animal since it went live (no camera detected one for 50 dry, cold hours). Its numbers come
+  from a replay of stored visits. The person-not-animal rule has never been observed on a real case.
+- People has recorded real visits but has not yet named one; no phone notification for a seen animal has gone out since 2.0.0.
+- The Front Door zone caught 3 of 4 people in its first day, against 25 of 99 before. Small sample.
+
+Waiting for the owner's decision (details in `docs/private/HANDOFF.md`):
+- Name large, clear faces at night (today no night-vision picture is ever named).
+- Send People alerts from Home Assistant and switch off Scrypted's own familiar-face push, so names come from one place.
+- Review reference photos that may show the wrong person.
+- Remove the parked old plugin, its data, the backups and the one-time migration code (not before 19 December).
+- Rename the separate `kestrel-audio` service or leave it.
+
+Planned, in this order:
+1. Cheaper review: label the obvious visits automatically, ask only about uncertain ones, and extend review to people.
+   Keep labelled pictures for good (the recorder deletes video after 3 days).
+2. Fine-tune a current detector on the labelled pictures once there are a few hundred per camera, and switch only if it
+   beats the installed model on a fixed test set from these cameras. A newer model alone fixed none of the measured problems.
+3. Before porting anything to Frigate: run it beside Scrypted on two cameras for two weeks and measure the same things.
 
 ## Names that still say kestrel (on purpose)
 

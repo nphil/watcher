@@ -7,7 +7,7 @@
 //   --url   the plugin's address, e.g. https://scrypted.example:10443/endpoint/@nphil/watcher/public
 //   --key   the plugin's API key (Scrypted > Watcher > Settings), or the WATCHER_API_KEY environment variable
 //
-// seed.json: { "version": 1, "people": [ { "name": "Jane", "photos": [ { "key": "<stable id>", "file": "crops/a.jpg", "camera": "front_door", "takenAt": 1700000000000 } ] } ] }
+// seed.json: { "version": 1, "people": [ { "name": "Alex", "photos": [ { "key": "<stable id>", "file": "crops/a.jpg", "camera": "front_door", "takenAt": 1700000000000 } ] } ] }
 //   `key` makes the import repeatable: a photo whose key was imported before is skipped. `camera` (our camera key) and `takenAt` (milliseconds since 1970) are optional.
 //
 // The pictures go over the plugin's own API, so the script needs no access to the plugin's disk. Each photo goes through the same checks as a

@@ -4,7 +4,7 @@
 //   - A face is compared with each enrolled person's reference photos. A person's score is the mean of their top 3 similarities
 //     (fewer photos: the mean of what they have), so one lucky photo cannot carry a person and one odd photo cannot sink them.
 //   - The best person is named only if their score is above a threshold AND ahead of the second-best person by a margin.
-//     Relatives look alike to the model; the margin is what stops "Isabel" being called "Jane".
+//     Relatives look alike to the model; the margin is what stops one relative being called by another's name.
 //   - Nothing spreads by itself: a new photo never becomes a reference unless a person confirms it.
 //   - A visit gets ONE name, by vote over its pictures.
 
