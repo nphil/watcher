@@ -72,19 +72,29 @@ All sets above pass at the 2.0.0 commit.
   copy is the plugin's `people.sqlite`; this folder is the way to re-seed after a loss. Never commit it or delete it.
 - `docs/detector-changes.md` (in git): every Scrypted setting changed for this project, old and new value, with the revert.
 
-## State and open work (13 December 2026)
+## State and open work (18 December 2026)
 
 Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief sightings, fixed objects, person-not-animal),
 People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal push from Scrypted itself.
 
-Not yet proven on real events:
-- The alert gate has not seen an animal since it went live (no camera detected one for 50 dry, cold hours). Its numbers come
-  from a replay of stored visits. The person-not-animal rule has never been observed on a real case.
-- People has recorded real visits but has not yet named one; no phone notification for a seen animal has gone out since 2.0.0.
-- The Front Door zone caught 3 of 4 people in its first day, against 25 of 99 before. Small sample.
+Second live check, 11-18 December (private report `docs/private/check-2026-12-18.md`):
+- Front Door zone: Scrypted now catches 27 of 29 people the camera itself saw (93 %, night 8 of 9), against 25 of 99 before.
+  Both misses were a person only partly in frame for 1-2 s. No extra false person detections; vehicle, animal and package
+  counts did not rise.
+- Alert gate: Backyard false animal alerts 0.43 per night (3 in 7 nights) against 2.1 before; Back Door 0 against 0.5. The
+  person rule fired twice, both correctly; the fixed-object rule never fired. Cost: the 3-frame hold held 4 real animals.
+  Two of the 3 false alerts left were a new kind (the whole frame full of rain or haze streaks, 30+ frames). One held visit
+  had 3 stored frames but was held as brief: the gate may decide too early (not yet investigated).
+  The Home Assistant notification ran for every alerted visit and for none of the held ones.
+- People: 99 visits, none dropped. 11 named automatically, 10 confirmed right by eye and 1 unconfirmed; no wrong name, no stranger
+  named. The night rule and the face-quality gate (0.55) left several large, clear faces of enrolled people unnamed. One
+  reference photo taught during review shows only plants.
+- Home Assistant: connection steady since 13 December; nothing named kestrel left except the separate audio service.
 
-Waiting for the owner's decision (details in `docs/private/HANDOFF.md`):
-- Name large, clear faces at night (today no night-vision picture is ever named).
+Waiting for the owner's decision (details in `docs/private/HANDOFF.md` and the check report):
+- Soften or keep the 3-frame hold; add a rule against full-frame streak boxes; check the early "brief" decision.
+- Name large, clear faces at night, and relax the quality gate for large faces.
+- Remove the plants reference photo.
 - Send People alerts from Home Assistant and switch off Scrypted's own familiar-face push, so names come from one place.
 - Review reference photos that may show the wrong person.
 - Remove the parked old plugin, its data, the backups and the one-time migration code (not before 19 December).
