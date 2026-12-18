@@ -78,7 +78,7 @@ Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief s
 whole-picture boxes), People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal or
 familiar-face push from Scrypted itself. People alerts go out from Home Assistant (automation "Watcher - Person at the door
 notification", which sends what the plugin marks `notify`; the two door cameras are set to All, the others Off).
-The plugin runs 2.0.1; Home Assistant still runs the 2.0.0 integration until it is updated there (2.0.1 only adds two texts to the panel).
+The plugin and the Home Assistant integration both run 2.0.1.
 
 Second live check, 11-18 December (private report `docs/private/check-2026-12-18.md`):
 - Front Door zone: Scrypted now catches 27 of 29 people the camera itself saw (93 %, night 8 of 9), against 25 of 99 before.
@@ -106,7 +106,6 @@ Changed on 18 December after that check (2.0.1; the numbers behind each rule are
 - Not yet seen on new real events: the clear-sighting pass, the whole-picture hold, a People alert on the phone.
 
 Waiting for the owner's decision (details in `docs/private/HANDOFF.md`):
-- Update the Home Assistant integration to 2.0.1 (needs a Home Assistant restart).
 - Remove the parked old plugin, its data, the backups and the one-time migration code (not before 19 December).
 - Rename the separate `kestrel-audio` service or leave it.
 
