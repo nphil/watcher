@@ -22,11 +22,19 @@ export interface PeopleSettings {
     threshold: number;
     margin: number;
     topK: number;
-    /** Name people on night-vision (greyscale) pictures. Off: such visits stay unnamed, because relatives cannot be told apart in IR. */
+    /**
+     * Name people on every night-vision (greyscale) picture. Off: only a LARGE night face is named, and only with a score of at least
+     * `nightThreshold` and a lead of `nightMargin` over the next person, because relatives are hard to tell apart in infrared.
+     */
     nightNaming: boolean;
+    nightThreshold: number;
+    nightMargin: number;
     /** A face must be at least this good to be NAMED. Loose on purpose: it only keeps out hopeless faces. */
     minNameScore: number;
     minNamePx: number;
+    /** A face at least `largeFacePx` wide is large: it may be named from a lower detector score (side views of a close face score low). */
+    largeFacePx: number;
+    minLargeNameScore: number;
     /** A face must be at least this good to become a reference photo someone's future name rests on. Stricter. */
     minTeachScore: number;
     minTeachPx: number;
@@ -45,8 +53,12 @@ export const DEFAULT_SETTINGS: PeopleSettings = {
     margin: DEFAULT_MATCH.margin,
     topK: DEFAULT_MATCH.topK,
     nightNaming: false,
+    nightThreshold: 0.3,
+    nightMargin: 0.1,
     minNameScore: 0.55,
     minNamePx: 40,
+    largeFacePx: 100,
+    minLargeNameScore: 0.5,
     minTeachScore: 0.6,
     minTeachPx: 56,
     idleEndMs: 30_000,

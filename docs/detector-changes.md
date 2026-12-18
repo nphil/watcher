@@ -33,6 +33,8 @@ A Scrypted plugin update replaces `zip/unzipped/` (patch lost); the plugin then 
 | 2026-12-12T01:22:33.516Z | Front Door Camera (104) | `objectdetectionplugin:134:zoneinfo-classes-People` | `["vehicle","person","animal","face","package"]` | `["person"]` | People zone: person only, so vehicles and animals keep the old rule |
 | 2026-12-12T01:22:36.249Z | Scrypted iPhone App (nphilip89) (226) | `defaultNotifications` | `["Familiar People","People","Package","Doorbell","Animal"]` | `["Familiar People","People","Package","Doorbell"]` | Scrypted iPhone push: Animal off (animal alerts come from Home Assistant). Revert: add "Animal" back |
 | 2026-12-12T03:13:35.000Z | Kestrel plugin (250) | `cameras` | `["88","103","104","106"]` | `[]` | Watcher 2.0.0 migration: the new plugin `@nphil/watcher` (253) took over the same four cameras, so the old plugin is parked (its data stays). Revert: put the four ids back. |
+| 2026-12-18T16:05:41.474Z | Scrypted iPhone App (nphilip89) (247) | `defaultNotifications` | `["Familiar People","Doorbell"]` | `["Doorbell"]` | Familiar People off: names now come from Watcher People through the Home Assistant automation "Watcher - Person at the door notification". Revert: add `Familiar People` back. |
+| 2026-12-18T16:05:42.112Z | Scrypted iPhone App (nphilip89) (226) | `defaultNotifications` | `["Familiar People","People","Package","Doorbell"]` | `["People","Package","Doorbell"]` | Same change on the second iPhone notifier. Revert: add `Familiar People` back. |
 
 ## Watcher 2.0.0 migration, 2026-12-11 (not Scrypted settings)
 

@@ -428,9 +428,9 @@ export class WatcherPeople extends LitElement {
           <p class="muted">${camera.enabled ? ALERT_ABOUT[camera.alert] : "Turn the camera on to choose alerts."}</p></div>
       </section>`) : html`<watcher-lu-state kind="empty" icon="mdi:cctv" heading="No cameras yet" message="Cameras appear here once the server has found them."></watcher-lu-state>`}
       ${settings ? html`<section class="cam sheet" aria-label="Names at night">
-        <div class="head"><h3>Name people at night</h3></div>
-        <watcher-lu-segmented label="Name people at night" .options=${ON_OFF} .value=${settings.nightNaming ? "on" : "off"} ?disabled=${this._busy} @lu-change=${(event: CustomEvent<{ value: string }>) => { event.stopPropagation(); void this._setNight(event.detail.value === "on"); }}></watcher-lu-segmented>
-        <p class="muted">Night-vision pictures are grey, and relatives look alike in them. Off: such visits stay unnamed. On: Watcher names them, and gets it wrong more often.</p>
+        <div class="head"><h3>Name every face at night</h3></div>
+        <watcher-lu-segmented label="Name every face at night" .options=${ON_OFF} .value=${settings.nightNaming ? "on" : "off"} ?disabled=${this._busy} @lu-change=${(event: CustomEvent<{ value: string }>) => { event.stopPropagation(); void this._setNight(event.detail.value === "on"); }}></watcher-lu-segmented>
+        <p class="muted">Night-vision pictures are grey, and relatives look alike in them. Off: only a large, clear face is named. On: Watcher names small faces too, and gets it wrong more often.</p>
       </section>` : nothing}`;
   }
 

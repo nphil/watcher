@@ -36,7 +36,7 @@ to no commit. Read from it by absolute path when you need that data; do not move
 | Bench | `node --experimental-strip-types --test tools/watcher_bench/test/*.test.mjs` |
 
 On this server the Home Assistant venv is `/data/home/.cache/kestrel-ha-venv` (Home Assistant 2026.12.2; the folder keeps its old name).
-All sets above pass at the 2.0.0 commit.
+All sets above pass at 2.0.1.
 
 ## Build, deploy, release
 
@@ -44,7 +44,7 @@ All sets above pass at the 2.0.0 commit.
   Scrypted's `/server/volume` is `/mnt/nvme/appdata/scrypted` and its `/NVR` is `/mnt/endurancessd/NVR` on the host.
 - **Integration:** installed through the Home Assistant Marketplace (what HACS became in 2026.11) as a custom repository
   `nphil/watcher`. A release is a version bump in `manifest.json`, `const.py` (`INTEGRATION_VERSION`) and the plugin's `package.json`,
-  a commit on `main`, and a GitHub release tagged `vX.Y.Z` (latest before the rename: `v1.7.0`; the rename is `v2.0.0`). Home Assistant
+  a commit on `main`, and a GitHub release tagged `vX.Y.Z` (latest before the rename: `v1.7.0`; the rename is `v2.0.0`; latest `v2.0.1`). Home Assistant
   then offers the update; a restart loads it. `hacs.json` states the oldest Home Assistant (2026.12.0: the takeover code uses its
   registry APIs). The Marketplace cannot update across the domain change `kestrel` to `watcher` (see README "Upgrading from Kestrel").
 - **Panel change:** rebuild (`npm run build`), then the new bundle in `custom_components/watcher/frontend/` ships with the integration.
@@ -74,8 +74,11 @@ All sets above pass at the 2.0.0 commit.
 
 ## State and open work (18 December 2026)
 
-Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief sightings, fixed objects, person-not-animal),
-People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal push from Scrypted itself.
+Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief sightings, fixed objects, person-not-animal,
+whole-picture boxes), People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal or
+familiar-face push from Scrypted itself. People alerts go out from Home Assistant (automation "Watcher - Person at the door
+notification", which sends what the plugin marks `notify`; the two door cameras are set to All, the others Off).
+The plugin runs 2.0.1; Home Assistant still runs the 2.0.0 integration until it is updated there (2.0.1 only adds two texts to the panel).
 
 Second live check, 11-18 December (private report `docs/private/check-2026-12-18.md`):
 - Front Door zone: Scrypted now catches 27 of 29 people the camera itself saw (93 %, night 8 of 9), against 25 of 99 before.
@@ -91,12 +94,19 @@ Second live check, 11-18 December (private report `docs/private/check-2026-12-18
   reference photo taught during review shows only plants.
 - Home Assistant: connection steady since 13 December; nothing named kestrel left except the separate audio service.
 
-Waiting for the owner's decision (details in `docs/private/HANDOFF.md` and the check report):
-- Soften or keep the 3-frame hold; add a rule against full-frame streak boxes; check the early "brief" decision.
-- Name large, clear faces at night, and relax the quality gate for large faces.
-- Remove the plants reference photo.
-- Send People alerts from Home Assistant and switch off Scrypted's own familiar-face push, so names come from one place.
-- Review reference photos that may show the wrong person.
+Changed on 18 December after that check (2.0.1; the numbers behind each rule are in `scrypted-plugin/README.md`):
+- Alert gate: the quiet time now counts from when detections arrive (the cause of the 3-frame visit held as brief); a short
+  visit alerts when the detector (0.8) and the species classifier (0.6) were both sure; a box over half the picture is held
+  (`whole_frame`). Replayed on the 346 stored visits with boxes: no known false alert added, 5 known real animals gained,
+  the 3 streak visits held.
+- People: a large night face (100 px) is named under a stricter test (0.30, 0.10 ahead); a large face may be named from a
+  detector score of 0.50; deleting a reference photo re-checks recent visits. Replayed on the 100 stored faces: no wrong name.
+  Five reference photos the owner judged wrong or useless were removed (copies in `~/.cache/watcher-seed/removed-2026-12-18/`);
+  two of them had been the cause of every "ambiguous" night face.
+- Not yet seen on new real events: the clear-sighting pass, the whole-picture hold, a People alert on the phone.
+
+Waiting for the owner's decision (details in `docs/private/HANDOFF.md`):
+- Update the Home Assistant integration to 2.0.1 (needs a Home Assistant restart).
 - Remove the parked old plugin, its data, the backups and the one-time migration code (not before 19 December).
 - Rename the separate `kestrel-audio` service or leave it.
 

@@ -33,13 +33,13 @@ export function picture(who, { night = false, width = 200, height = 400 } = {}) 
     return { width, height, data };
 }
 
-/** Red value 1..7 is the axis of that person; every picture of person n embeds to axis n. */
-export function fakeEngine({ score = 0.9, mixes = {} } = {}) {
+/** Red value 1..7 is the axis of that person; every picture of person n embeds to axis n. `facePx` is how wide the one face it finds is. */
+export function fakeEngine({ score = 0.9, mixes = {}, facePx = 80 } = {}) {
     return {
         calls: { detect: 0, embed: 0 },
         async detect() {
             this.calls.detect++;
-            return [{ box: [10, 10, 90, 90], score, landmarks: [30, 40, 70, 40, 50, 55, 35, 70, 65, 70] }];
+            return [{ box: [10, 10, 10 + facePx, 10 + facePx], score, landmarks: [30, 40, 70, 40, 50, 55, 35, 70, 65, 70] }];
         },
         async embed(image) {
             this.calls.embed++;

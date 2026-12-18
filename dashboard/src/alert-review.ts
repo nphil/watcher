@@ -87,13 +87,14 @@ export const WHY_TEXT: Record<NonNullable<ReviewSuggestion["why"]>, string> = {
   brief: "brief sighting",
   fixed_object: "doesn't move, like something fixed",
   person: "a person was there",
+  whole_frame: "fills the whole picture, like rain or glare",
   track: "followed for a while and moved",
 };
 
 /** What a held-back visit's alert was held for, in a few words; null when it was not held by one of the alert rules. */
 export function heldReason(visit: Pick<Visit, "seenAlert">): string | null {
   const reason = visit.seenAlert?.reason;
-  return reason === "brief" || reason === "fixed_object" || reason === "person" ? WHY_TEXT[reason] : null;
+  return reason === "brief" || reason === "fixed_object" || reason === "person" || reason === "whole_frame" ? WHY_TEXT[reason] : null;
 }
 
 export interface ReviewPiles {

@@ -162,7 +162,7 @@ export function visitTitle(visit: Pick<PersonVisit, "known" | "personName">): st
 }
 
 const REASON: Record<UnnamedReason, string> = {
-  night: "Night-vision picture. Relatives look alike in it.",
+  night: "Night-vision picture, too small or too close a call. Relatives look alike in it.",
   low_quality: "The face was too small or blurry to name.",
   no_face: "No face was visible.",
   no_match: "Doesn't look like anyone Watcher knows.",

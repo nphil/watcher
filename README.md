@@ -67,8 +67,9 @@ timelines, scrubbing, search) — every view links out to Scrypted for those.
   broke, and after 15 minutes a Home Assistant repair names what (unreachable, API
   changed after an update, or detections not arriving). A quiet night is not a problem.
 - **Notifications** — one per visit, with the snapshot, deep-linked to the visit. A camera visit alerts only once it has a few detection frames (setting
-  *Frames before an animal alert*, default 3) and is not a fixed object (a bucket, a plant) or a person; held-back
-  visits stay in review with the reason.
+  *Frames before an animal alert*, default 3) and is not a fixed object (a bucket, a plant), a person, or a box across
+  the whole picture (rain, glare). A shorter visit still alerts when the detector and the species classifier were both
+  sure of it. Held-back visits stay in review with the reason.
 
 Built in the **Lucent** design language on the shared
 [lucent-ha](https://github.com/nphil/lucent-ha) toolkit: it takes its colours
@@ -87,15 +88,15 @@ Watcher can name the regular visitors at the cameras you switch it on for (Front
 **When it names someone.** Only when all of this holds, otherwise the visit stays "unknown":
 - the mean of the best 3 similarities for that person is at least 0.275, and
 - it beats the second-best person by at least 0.05 (so a relative who looks alike is never guessed), and
-- the picture is in colour. Night-vision (greyscale) pictures are never named unless you switch on "name people at night" (default off; no model separates relatives reliably in infrared).
+- the picture is in colour, or it is a night-vision (greyscale) picture with a large face (100 pixels wide or more) that scores at least 0.30 and beats the second-best person by at least 0.10. Smaller night faces are never named unless you switch on "name every face at night" (default off; relatives are hard to tell apart in infrared).
 
 One name per visit, by vote over the pictures. Names are never spread to new photos by themselves: only a photo you confirmed (or the seed import) becomes a reference.
 
-**Teaching it.** Panel > People > review: for a visit choose "This is <person>", "New person", "Not a face" or "Don't know". A face that is sharp and big enough becomes a confirmed reference photo; if it is not good enough you are told, and nothing is stored. After teaching, recent unnamed visits are re-checked. The People manager shows every reference photo of each person and lets you delete a photo, rename, merge two people, or delete a person.
+**Teaching it.** Panel > People > review: for a visit choose "This is <person>", "New person", "Not a face" or "Don't know". A face that is sharp and big enough becomes a confirmed reference photo; if it is not good enough you are told, and nothing is stored. After teaching, or after deleting a reference photo, recent unnamed visits are re-checked. The People manager shows every reference photo of each person and lets you delete a photo, rename, merge two people, or delete a person.
 
 **Home Assistant.** Per People camera: `event.watcher_<camera>_person` (types `known` / `unknown`; attributes `who`, `known`, `confidence`, `visit_id`, `camera`, `reason`, `notify`) and `image.watcher_<camera>_latest_person`. Per camera you choose which visits set `notify` (Off / Known people / Unknown people / All; default **Off**). Websocket commands are `watcher/people/*` (`people_api.py`).
 
-**Settings** (panel, People > Settings): which cameras, "name people at night", threshold, margin, alert choice per camera. Plugin setting `peopleDataDir` (empty = `<plugin data>/people`) holds `people.sqlite`, `people-models/` and clips.
+**Settings** (panel, People > Settings): which cameras, "name every face at night", threshold, margin, alert choice per camera. Plugin setting `peopleDataDir` (empty = `<plugin data>/people`) holds `people.sqlite`, `people-models/` and clips.
 
 **Privacy.** Reference photos are small face crops, visits keep one picture per visit for 90 days, face crops for 30 days (crops of taught references are kept). Everything stays in the data folder on your machine; nothing is sent anywhere except the one-time model download.
 

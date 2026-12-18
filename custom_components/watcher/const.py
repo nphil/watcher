@@ -19,7 +19,7 @@ MAX_POLL_TIMEOUT = 25
 DEFAULT_AUDIO_BACKFILL_DAYS = 30
 MAX_AUDIO_BACKFILL_DAYS = 30  # BirdNET-Go and the audio service both keep recordings for 30 days
 
-INTEGRATION_VERSION = "2.0.0"
+INTEGRATION_VERSION = "2.0.1"
 STATIC_PATH = "/watcher-static"
 # People pictures and clips are served by the plugin's People routes (`people/media/<kind>/<id>`), not by `media/<kind>/<id>`.
 PEOPLE_MEDIA_KINDS = frozenset({"person_photo", "person_face", "person_ref", "person_camera", "person_clip"})

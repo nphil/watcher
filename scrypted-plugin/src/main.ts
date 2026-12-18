@@ -87,7 +87,8 @@ type DetectionEvent = { detections?: Detection[]; detectionId?: string; inputDim
 // stream) can be restarting repeatedly while Online stays true, because another stream on the
 // same camera (e.g. the low-res analysis stream) still has data -- that is not visible here.
 type CameraInfo = { id: string; name: string; nvrCardId: string | null; online: boolean; health: 'ok' | 'unstable' | 'offline'; drops1h: number; wildlife: boolean; picture: string; lastDetection: { species: string; at: number; visitId: string; kind: VisitKind; grp: VisitGroup } | null };
-type CameraRuntime = { lastDetectionAt: number | null; lastErrorAt: number | null; wasOnline?: boolean; drops: number[] };
+// `lastAnimalArrivedAt` is this server's clock when the newest animal detection came in (lastDetectionAt is the detection's own timestamp).
+type CameraRuntime = { lastDetectionAt: number | null; lastAnimalArrivedAt?: number; lastErrorAt: number | null; wasOnline?: boolean; drops: number[] };
 type PendingDetection = { key: string; cameraId: string; detectionId?: string; startedAt: number; score: number | null; labelScore?: number | null; label?: string; detectionLabel?: string; box?: number[]; capture: Promise<{ snapshot: Buffer; crop: Buffer }>; timer?: NodeJS.Timeout };
 type DetectorSession = { sawObject: boolean; timer: NodeJS.Timeout };
 type DeviceWithSettings = { name?: string; interfaces?: string[]; mixins?: string[]; getSettings?: () => Promise<Setting[]> };
@@ -331,6 +332,7 @@ class Watcher extends ScryptedDeviceBase implements Settings, HttpRequestHandler
             frames: visitId => this.db.getTrack(visitId).frames,
             earlier: (cameraId, before, since, exceptId) => this.db.earlierTracks(cameraId, before, since, exceptId),
             persons: (cameraId, from, to) => this.persons.near(cameraId, from, to),
+            sighting: visitId => this.db.getVisit(visitId),
             setAlert: (visitId, alert) => this.db.setSeenAlert(visitId, alert),
             announce: visit => this.publishEvent('visit_new', visit),
             schedule: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); },
@@ -559,6 +561,7 @@ class Watcher extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         if (boxes.length) this.recorder.observe(cameraId, { t: startedAt, boxes }, openVisitId);
         if (openVisitId) this.gate.activity(openVisitId);
         runtime.lastDetectionAt = startedAt;
+        runtime.lastAnimalArrivedAt = Date.now();
         // Any animal detection near an open visit keeps that visit "current" -- including unlabelled
         // ones -- so a label that flips mid-stay joins it rather than starting a second visit.
         this.sameMoment.touch(cameraId, startedAt, this.cooldownMs());
@@ -706,7 +709,7 @@ class Watcher extends ScryptedDeviceBase implements Settings, HttpRequestHandler
         this.recorder.attach(camera.id, id, pending.startedAt);
         await this.linkRelatedVisit(visit);
         if (gated) {
-            this.gate.hold(visit);
+            this.gate.hold(visit, { lastSeenAt: this.runtime(camera.id).lastAnimalArrivedAt });
             return this.db.getVisit(id) ?? visit;
         }
         const saved = this.db.getVisit(id) ?? visit;

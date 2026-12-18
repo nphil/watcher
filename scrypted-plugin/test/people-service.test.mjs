@@ -42,6 +42,41 @@ test('a stranger stays unnamed; night-vision pictures are not named unless the s
     assert.equal(again.personId, world.ids.Isabel);
 });
 
+test('a large night face is named only when it is well ahead of the next person; a small one never is', async () => {
+    // 0.75 like Isabel and 0.66 like Jane: far enough apart by day (0.05), not by night (0.1).
+    const mixes = { 5: between(1, 2, 0.75) };
+    const large = await makeWorld({ engine: fakeEngine({ facePx: 110, mixes }), people: { Isabel: 1, Jane: 2 } });
+    assert.equal((await large.visit({ who: 1, night: true })).personId, large.ids.Isabel, 'a clear match is named at night');
+    assert.equal((await large.visit({ who: 5 })).personId, large.ids.Isabel, 'the close call is named by day');
+    const close = await large.visit({ who: 5, night: true });
+    assert.equal(close.personId, null);
+    assert.equal(close.reason, 'night');
+    const stranger = await large.visit({ who: 6, night: true });
+    assert.equal(stranger.reason, 'no_match', 'a large night face of nobody enrolled is a stranger, as by day');
+    const small = await makeWorld({ engine: fakeEngine({ facePx: 80 }), people: { Isabel: 1, Jane: 2 } });
+    assert.equal((await small.visit({ who: 1, night: true })).reason, 'night');
+});
+
+test('removing a wrong reference photo names the recent visits it was blocking', async () => {
+    const world = await makeWorld({ people: { Isabel: 1, Jane: 2 } });
+    // A photo of Isabel filed under Jane by mistake: Isabel's face now matches both of them.
+    const wrong = world.store.addReference({ personId: world.ids.Jane, embedding: axis(1), model: EMBEDDING_MODEL, crop: null, cameraKey: 'front_door', takenAt: world.clock.now, confirmed: true, detScore: 0.9, facePx: 80, source: 'seed' }, world.clock.now);
+    for (const reference of world.store.listReferences(world.ids.Jane)) if (reference.id !== wrong.id) world.store.deleteReference(reference.id);
+    const visit = await world.visit({ who: 1 });
+    assert.equal(visit.reason, 'ambiguous');
+    world.service.deleteReference(wrong.id);
+    assert.equal(world.store.getVisit(visit.id).personId, world.ids.Isabel);
+});
+
+test('a large face may be named from a lower detector score than a small one', async () => {
+    const large = await makeWorld({ engine: fakeEngine({ score: 0.52, facePx: 110 }), people: { Isabel: 1 } });
+    assert.equal((await large.visit({ who: 1 })).personId, large.ids.Isabel);
+    const small = await makeWorld({ engine: fakeEngine({ score: 0.52, facePx: 80 }), people: { Isabel: 1 } });
+    assert.equal((await small.visit({ who: 1 })).reason, 'low_quality');
+    const hopeless = await makeWorld({ engine: fakeEngine({ score: 0.45, facePx: 110 }), people: { Isabel: 1 } });
+    assert.equal((await hopeless.visit({ who: 1 })).reason, 'low_quality');
+});
+
 test('a picture with no face, or a face too poor to name, says why', async () => {
     const noFace = await makeWorld({ engine: { async detect() { return []; }, async embed() { throw new Error('unused'); } }, people: { Isabel: 1 } });
     assert.equal((await noFace.visit({ who: 1 })).reason, 'no_face');

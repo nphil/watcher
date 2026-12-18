@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AlertGate, GATE_MAX_WAIT_MS, GATE_QUIET_MS, PersonMemory, decideGate, isFixedObject, personOverlaps, signatureOf } from '../src/alert-gate.ts';
+import { AlertGate, GATE_MAX_WAIT_MS, GATE_QUIET_MS, PersonMemory, decideGate, isClearSighting, isFixedObject, personOverlaps, signatureOf } from '../src/alert-gate.ts';
 import { WatcherStore } from '../src/store.ts';
 
 // One frame of one animal. `at` is a share of the frame, so a still animal repeats the same numbers.
@@ -22,6 +22,32 @@ test('rule 1: a visit with fewer than the wanted frames is brief once it has end
 
 test('rule 1: one frame is enough when the setting is 1, which is the old behaviour', () => {
     assert.deepEqual(decide(walking(1), { minFrames: 1, ended: false }), { state: 'allow' });
+});
+
+test('rule 1: a short visit both models were sure of still alerts, once it has ended and nothing else speaks against it', () => {
+    assert.equal(isClearSighting({ species: 'Common Raccoon', score: 0.84, labelScore: 0.7 }), true);
+    assert.equal(isClearSighting({ species: 'Southern Flying Squirrel', score: 0.72, labelScore: 0.93 }), false, 'the detector was not sure');
+    assert.equal(isClearSighting({ species: 'Common Raccoon', score: 0.9, labelScore: null }), false, 'the classifier gave no score');
+    assert.equal(isClearSighting({ species: 'Unidentified animal', score: 0.95, labelScore: 0.9 }), false);
+    assert.deepEqual(decide(walking(1), { clear: true }), { state: 'allow' });
+    assert.deepEqual(decide(walking(1), { clear: true, ended: false }), { state: 'wait' }, 'it may still grow, or a person may turn up');
+    assert.deepEqual(decide([], { clear: true }), { state: 'hold', reason: 'brief' }, 'no box at all');
+    const person = { t: 1_000, boxes: [{ x: 0.05, y: 0.3, w: 0.2, h: 0.5 }] };
+    assert.deepEqual(decide(walking(1), { clear: true, persons: [person] }), { state: 'hold', reason: 'person' });
+    // One frame where still boxes turned up three times before: the plant that keeps being called a squirrel.
+    const plant = [0, 1, 2].map(() => signatureOf(still(1, 0.79, 0.77, 0.09, 0.15)));
+    assert.deepEqual(decide(still(1, 0.8, 0.77, 0.09, 0.15), { clear: true, earlier: () => plant }), { state: 'hold', reason: 'brief' });
+    assert.deepEqual(decide(still(1, 0.3, 0.3, 0.09, 0.15), { clear: true, earlier: () => plant }), { state: 'allow' }, 'another place');
+});
+
+test('rule 4: a box that covers most of the picture is held however long it lasts', () => {
+    const streaks = count => Array.from({ length: count }, (_, i) => frame(1_000 + i * 900, 0, 0, 1, 1, 0.98));
+    assert.deepEqual(decide(streaks(32)), { state: 'hold', reason: 'whole_frame' });
+    assert.deepEqual(decide(streaks(1), { clear: true }), { state: 'hold', reason: 'brief' }, 'short and whole-frame is never a clear sighting');
+    // A big animal close to the camera for a moment does not make the visit whole-frame: the median box decides.
+    const close = [frame(1_000, 0.1, 0.1, 0.8, 0.8), frame(1_300, 0.4, 0.5, 0.2, 0.2), frame(1_600, 0.5, 0.5, 0.2, 0.2)];
+    assert.deepEqual(decide(close), { state: 'allow' });
+    assert.deepEqual(decide(still(4, 0.2, 0.2, 0.6, 0.7)), { state: 'allow' }, '42% of the picture is still an animal');
 });
 
 test('rule 2: a box that does not move and matches the still boxes of three earlier visits is a fixed object', () => {
@@ -74,6 +100,7 @@ async function withGate(run) {
         frames: id => { if (clock.throws) throw new Error('boom'); return store.getTrack(id).frames; },
         earlier: (camera, before, since, except) => store.earlierTracks(camera, before, since, except),
         persons: () => clock.persons,
+        sighting: id => store.getVisit(id),
         setAlert: (id, alert) => store.setSeenAlert(id, alert),
         announce: visit => announced.push(visit),
         schedule: (run, ms) => { const timer = { run, ms, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true; }; },
@@ -148,6 +175,46 @@ test('a visit made after its frames (an unidentified animal) is decided at once,
     gate.hold(visit);
     assert.equal(announced.length, 1);
     assert.equal(announced[0].seenAlert.reason, 'allowed');
+}));
+
+test('the quiet time counts from when detections arrive, not from their timestamps', () => withGate(({ store, gate, clock, make, announced, live }) => {
+    // The visit is made 4.5 s after its first frame's timestamp (the classifier took its time); that detection arrived 1 s ago.
+    clock.now = 104_500;
+    const visit = make('late', 100_000);
+    store.appendTrackFrames('late', [frame(100_000, 0.2)]);
+    gate.hold(visit, { lastSeenAt: 103_500 });
+    assert.equal(announced.length, 0);
+    assert.equal(live()[0].ms, GATE_QUIET_MS - 1_000);
+    // Its next frames are stamped 3.1 and 3.6 s but arrive after second 5.
+    store.appendTrackFrames('late', [frame(103_100, 0.25), frame(103_600, 0.3)]);
+    clock.now = 106_000;
+    gate.activity('late');
+    assert.equal(announced.length, 1);
+    assert.equal(announced[0].seenAlert.reason, 'allowed');
+    // A visit whose last detection arrived long ago is decided at once.
+    clock.now = 200_000;
+    const old = make('old', 150_000);
+    store.appendTrackFrames('old', [frame(150_000)]);
+    gate.hold(old, { lastSeenAt: 170_000 });
+    assert.equal(announced.length, 2);
+    assert.equal(announced[1].seenAlert.reason, 'brief');
+}));
+
+test('a short visit the models were sure of alerts when it goes quiet; rain across the whole picture never does', () => withGate(({ store, gate, clock, make, announced, live }) => {
+    const raccoon = make('r', 100_000, { species: 'Common Raccoon', score: 0.84, labelScore: 0.7 });
+    store.appendTrackFrames('r', [frame(100_000, 0.4, 0.85, 0.05, 0.13)]);
+    gate.hold(raccoon);
+    assert.equal(announced.length, 0, 'not before the visit has gone quiet');
+    clock.now += GATE_QUIET_MS;
+    live()[0].run();
+    assert.deepEqual(store.getVisit('r').seenAlert, { allowed: true, reason: 'allowed' });
+    assert.equal(announced[0].notify, true);
+    const rain = make('w', 300_000);
+    store.appendTrackFrames('w', Array.from({ length: 5 }, (_, i) => frame(300_000 + i * 900, 0, 0, 1, 1, 0.98)));
+    clock.now = 304_000;
+    gate.hold(rain);
+    assert.deepEqual(store.getVisit('w').seenAlert, { allowed: false, reason: 'whole_frame' });
+    assert.equal(store.listReview({ cameraId: '103', now: clock.now })[0].id, 'w', 'it is on the review list');
 }));
 
 test('a quiet visit found after a restart is decided at once', () => withGate(({ store, gate, clock, make, announced }) => {

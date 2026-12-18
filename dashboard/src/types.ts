@@ -73,10 +73,10 @@ export interface ModelCall {
 }
 
 /** The camera alert decision Watcher made when a new camera visit was created; absent on older visits and on heard ones. */
-export interface SeenAlert { allowed: boolean; reason: "allowed" | "muted" | "camera_off" | "unnamed" | "checker" | "pending" | "brief" | "fixed_object" | "person" }
+export interface SeenAlert { allowed: boolean; reason: "allowed" | "muted" | "camera_off" | "unnamed" | "checker" | "pending" | "brief" | "fixed_object" | "person" | "whole_frame" }
 
 /** Which pile the alert review puts a visit in, and why (the plugin decides; only on a camera-alert review list). */
-export interface ReviewSuggestion { group: "uncertain" | "likely_not_animal" | "likely_real"; why?: "brief" | "fixed_object" | "person" | "track" }
+export interface ReviewSuggestion { group: "uncertain" | "likely_not_animal" | "likely_real"; why?: "brief" | "fixed_object" | "person" | "whole_frame" | "track" }
 
 export interface Visit {
   id: string;

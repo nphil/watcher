@@ -26,8 +26,8 @@ export type TierWhy = 'strong' | 'repeated' | 'models_agree' | 'models_disagree'
 export interface ModelCall { model: string; label: string; species: string; score: number | null; role: 'named' | 'agree' | 'other' }
 
 // The camera alert decision, made once when a new seen visit is created and never re-derived afterwards.
-// `pending` lasts a few seconds while alert-gate.ts decides; `brief`, `fixed_object` and `person` are its reasons for holding an alert back.
-export type SeenAlertReason = 'allowed' | 'muted' | 'camera_off' | 'unnamed' | 'checker' | 'pending' | 'brief' | 'fixed_object' | 'person';
+// `pending` lasts a few seconds while alert-gate.ts decides; `brief`, `fixed_object`, `person` and `whole_frame` are its reasons for holding an alert back.
+export type SeenAlertReason = 'allowed' | 'muted' | 'camera_off' | 'unnamed' | 'checker' | 'pending' | 'brief' | 'fixed_object' | 'person' | 'whole_frame';
 export interface SeenAlert { allowed: boolean; reason: SeenAlertReason }
 
 // A person's current verdict on a visit, from its status and species. A confirmed or corrected visit whose species is a sentinel (a bad old

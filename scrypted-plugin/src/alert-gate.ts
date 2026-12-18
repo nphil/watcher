@@ -3,9 +3,12 @@
 //
 // What it decides, once per visit, after the camera's own alert setting and the alert checker have let the alert through:
 //   1. `brief`        the visit never reached `minFrames` detection frames with a box (a raindrop, an insect in the IR light, one odd frame).
+//                     One exception, the clear sighting: a visit that ended short still alerts when the detector AND the wildlife classifier
+//                     were both sure of it (an animal that walked out of the picture, or sat still so the recorder stopped looking).
 //   2. `fixed_object` the animal box does not move and sits where, and as big as, the non-moving boxes of several earlier visits on this
 //                     camera did (a bucket, a plant, a tree trunk).
 //   3. `person`       the NVR saw a person overlapping the animal's box at about the same time (a person mislabelled as an animal).
+//   4. `whole_frame`  the box covers most of the picture (rain, haze or glare across the lens; no animal is that big).
 // Anything else is allowed. The visit is stored either way; the reason is kept in `seenAlert.reason`, and `visit_new` (the only event Home
 // Assistant announces from) is published when the decision is made, so a held-back visit never reaches a phone.
 
@@ -32,8 +35,15 @@ export const PERSON_COVER = 0.5;
 export const PERSON_WINDOW_MS = 1_500;
 const PERSON_KEEP_MS = 120_000;
 const PERSON_KEEP_MAX = 600;
+// A box whose median size is at least this share of the picture is not an animal. The largest real animal box in seven weeks of stored visits
+// was 8% of the frame; rain streaks and lens glare were 70 to 100%.
+export const WHOLE_FRAME_AREA = 0.5;
+// A clear sighting: the detector's score for the animal and the classifier's score for its species. Measured on the short visits of
+// 30 Oct to 18 Dec 2026 that had both scores: 6 of 8 real animals pass, none of the 3 false ones (their detector scores were 0.70 to 0.75).
+export const CLEAR_SCORE = 0.8;
+export const CLEAR_LABEL_SCORE = 0.6;
 
-export type GateReason = 'brief' | 'fixed_object' | 'person';
+export type GateReason = 'brief' | 'fixed_object' | 'person' | 'whole_frame';
 export type GateVerdict = { state: 'wait' } | { state: 'allow' } | { state: 'hold'; reason: GateReason };
 
 type Box = { x: number; y: number; w: number; h: number; score?: number };
@@ -72,9 +82,10 @@ export function sameObject(a: BoxSignature, b: BoxSignature): boolean {
     return near && ratio(a.w, b.w) <= MATCH_SIZE_RATIO && ratio(a.h, b.h) <= MATCH_SIZE_RATIO;
 }
 
-// A box that does not move and matches the non-moving boxes of at least `needed` earlier visits (one signature per visit).
-export function isFixedObject(current: BoxSignature | undefined, earlier: readonly (BoxSignature | undefined)[], needed = FIXED_EARLIER_VISITS): boolean {
-    if (!current || !current.still || current.frames < 2) return false;
+// A box that does not move and matches the non-moving boxes of at least `needed` earlier visits (one signature per visit). One frame cannot
+// show that a box does not move, so `minFrames` is 2 unless the caller has another reason to doubt a single frame.
+export function isFixedObject(current: BoxSignature | undefined, earlier: readonly (BoxSignature | undefined)[], needed = FIXED_EARLIER_VISITS, minFrames = 2): boolean {
+    if (!current || !current.still || current.frames < minFrames) return false;
     let count = 0;
     for (const other of earlier) if (other && other.still && sameObject(current, other) && ++count >= needed) return true;
     return false;
@@ -100,6 +111,14 @@ export function personOverlaps(frames: readonly GateFrame[], persons: readonly P
     return hits >= Math.max(1, Math.ceil(frames.length / 3));
 }
 
+export interface Sighting { species: string; score?: number | null; labelScore?: number | null }
+
+// Both models were sure: the detector of an animal, the classifier of which one.
+export function isClearSighting(sighting: Sighting | undefined): boolean {
+    if (!sighting || !sighting.species || sighting.species === 'Unidentified animal') return false;
+    return (sighting.score ?? 0) >= CLEAR_SCORE && (sighting.labelScore ?? 0) >= CLEAR_LABEL_SCORE;
+}
+
 export interface GateInput {
     frames: readonly GateFrame[];
     minFrames: number;
@@ -108,12 +127,21 @@ export interface GateInput {
     persons: readonly PersonSample[];
     // Signatures of the camera's earlier visits; only asked for when the visit's own box does not move.
     earlier: () => readonly (BoxSignature | undefined)[];
+    // The visit is a clear sighting (isClearSighting): it may alert although it ended short.
+    clear?: boolean;
 }
 
 export function decideGate(input: GateInput): GateVerdict {
     if (personOverlaps(input.frames, input.persons)) return { state: 'hold', reason: 'person' };
-    if (input.frames.length < Math.max(1, input.minFrames)) return input.ended ? { state: 'hold', reason: 'brief' } : { state: 'wait' };
     const own = signatureOf(input.frames);
+    const wholeFrame = !!own && own.w * own.h >= WHOLE_FRAME_AREA;
+    if (input.frames.length < Math.max(1, input.minFrames)) {
+        if (!input.ended) return { state: 'wait' };
+        // A short visit is only let through when nothing else speaks against it; with one frame, a box where still boxes keep turning up counts.
+        if (input.clear && own && !wholeFrame && !isFixedObject(own, input.earlier(), FIXED_EARLIER_VISITS, 1)) return { state: 'allow' };
+        return { state: 'hold', reason: 'brief' };
+    }
+    if (wholeFrame) return { state: 'hold', reason: 'whole_frame' };
     if (own?.still && own.frames >= 2 && isFixedObject(own, input.earlier())) return { state: 'hold', reason: 'fixed_object' };
     return { state: 'allow' };
 }
@@ -152,6 +180,8 @@ export interface GatePorts {
     // The frames of every earlier visit of the camera (one list per visit) that a person did not call a real animal.
     earlier(cameraId: string, before: number, since: number, exceptId: string): readonly (readonly GateFrame[])[];
     persons(cameraId: string, from: number, to: number): readonly PersonSample[];
+    // What the models made of the visit so far (undefined when it is gone).
+    sighting(visitId: string): Sighting | undefined;
     // Stores the decision on the visit and returns the visit as stored (undefined when it is gone).
     setAlert(visitId: string, alert: SeenAlert): Visit | undefined;
     // The visit's decision is made: tell the world about the new visit (publish `visit_new`).
@@ -181,16 +211,12 @@ export class AlertGate {
 
     // Takes over a visit that was saved with `seenAlert.reason: 'pending'`. `ended` says no more detections will come (a visit found after a
     // restart, or a test); otherwise it waits for frames, and is decided when `minFrames` are in or the animal has been gone for GATE_QUIET_MS.
-    hold(visit: Pick<Visit, 'id' | 'startedAt'> & { camera: { id: string } }, options: { ended?: boolean } = {}): void {
+    // `lastSeenAt` is when the camera's newest animal detection ARRIVED (this clock, not the detection's own timestamp); without it the quiet
+    // time counts from now. Detections arrive seconds after their timestamps and a visit is made seconds after its first detection, so a quiet
+    // time counted from frame timestamps would run out before the animal's next frames could get here.
+    hold(visit: Pick<Visit, 'id' | 'startedAt'> & { camera: { id: string } }, options: { ended?: boolean; lastSeenAt?: number } = {}): void {
         const now = this.ports.now();
-        let last = visit.startedAt;
-        try {
-            const frames = this.ports.frames(visit.id);
-            if (frames.length) last = frames[frames.length - 1].t;
-        } catch {
-            // The decision below reads the frames again and handles a failure there.
-        }
-        const entry: Waiting = { cameraId: visit.camera.id, startedAt: visit.startedAt, madeAt: now, lastActivityAt: Math.min(now, Math.max(last, visit.startedAt)) };
+        const entry: Waiting = { cameraId: visit.camera.id, startedAt: visit.startedAt, madeAt: now, lastActivityAt: Math.min(now, options.lastSeenAt ?? now) };
         this.waiting.set(visit.id, entry);
         this.settle(visit.id, options.ended === true || now - entry.lastActivityAt >= GATE_QUIET_MS);
     }
@@ -226,6 +252,7 @@ export class AlertGate {
             verdict = decideGate({
                 frames, ended: ended || this.ports.now() - entry.madeAt >= GATE_MAX_WAIT_MS, minFrames: this.ports.minFrames(),
                 persons: this.ports.persons(entry.cameraId, from, to),
+                clear: isClearSighting(this.ports.sighting(visitId)),
                 earlier: () => this.ports.earlier(entry.cameraId, entry.startedAt, entry.startedAt - FIXED_WINDOW_MS, visitId).map(list => signatureOf(list)),
             });
         } catch (error) {

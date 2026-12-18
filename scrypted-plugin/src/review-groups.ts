@@ -4,7 +4,7 @@ import type { TrackSample } from './track';
 
 export type ReviewGroup = 'uncertain' | 'likely_not_animal' | 'likely_real';
 // Why a visit is in a pile: one of the alert gate's reasons (alert-gate.ts), or `track` for a long, travelling, well-named visit.
-export type ReviewWhy = 'brief' | 'fixed_object' | 'person' | 'track';
+export type ReviewWhy = 'brief' | 'fixed_object' | 'person' | 'whole_frame' | 'track';
 export interface ReviewSuggestion { group: ReviewGroup; why?: ReviewWhy }
 
 // A visit looks real when the animal was followed for many frames, moved a good way across the picture, and the camera named a species it is sure of.
@@ -12,7 +12,7 @@ export const LIKELY_REAL_FRAMES = 6;
 export const LIKELY_REAL_TRAVEL = 0.1;
 export const LIKELY_REAL_CONFIDENCE = 0.8;
 
-const GATE_REASONS = new Set<string>(['brief', 'fixed_object', 'person']);
+const GATE_REASONS = new Set<string>(['brief', 'fixed_object', 'person', 'whole_frame']);
 
 // How far the animal's box centre ranged, as a share of the frame, in whichever direction it went furthest.
 export function travelOf(frames: readonly Pick<TrackSample, 'boxes'>[]): number {

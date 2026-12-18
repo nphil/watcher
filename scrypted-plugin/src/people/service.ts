@@ -353,10 +353,20 @@ export class PeopleService {
 
     /** What one stored face comes to, given the enrolled people and the settings. */
     faceVerdict(face: FaceRow, embedding: Float32Array, people: readonly PersonVectors[], settings: PeopleSettings): { status: FaceStatus; personId: string | null; score: number | null; second: number | null } {
-        if (face.night && !settings.nightNaming) return { status: 'night', personId: null, score: null, second: null };
-        if (face.detScore < settings.minNameScore || face.facePx < settings.minNamePx) return { status: 'low_quality', personId: null, score: null, second: null };
-        const decision = decideFace(scorePeople(embedding, people, settings.topK), settings);
-        if (decision.kind === 'named') return { status: 'named', personId: decision.personId, score: decision.score, second: decision.second };
+        const large = face.facePx >= settings.largeFacePx;
+        // A night face is judged by the stricter night rule unless every night face is to be named; a small one is not judged at all.
+        const strict = face.night && !settings.nightNaming;
+        if (strict && !large) return { status: 'night', personId: null, score: null, second: null };
+        const minScore = large ? Math.min(settings.minNameScore, settings.minLargeNameScore) : settings.minNameScore;
+        if (face.detScore < minScore || face.facePx < settings.minNamePx) return { status: 'low_quality', personId: null, score: null, second: null };
+        const scores = scorePeople(embedding, people, settings.topK);
+        const decision = decideFace(scores, settings);
+        if (decision.kind === 'named') {
+            const sure = !strict || decideFace(scores, { ...settings, threshold: Math.max(settings.threshold, settings.nightThreshold), margin: Math.max(settings.margin, settings.nightMargin) }).kind === 'named';
+            // Good enough by day but not by night: the night is the reason it stays unnamed.
+            if (!sure) return { status: 'night', personId: null, score: decision.score, second: decision.second };
+            return { status: 'named', personId: decision.personId, score: decision.score, second: decision.second };
+        }
         return { status: decision.kind, personId: null, score: decision.score, second: 'second' in decision ? decision.second : null };
     }
 
@@ -590,8 +600,10 @@ export class PeopleService {
         this.emit('people_changed', {});
     }
 
+    /** Removes a reference photo. A wrong photo can keep the right person from being named, so recent unnamed visits are looked at again. */
     deleteReference(id: string): void {
         if (!this.store.deleteReference(id)) throw new PeopleError(404, 'no such photo');
+        this.recheckRecent();
         this.emit('people_changed', {});
     }
 
