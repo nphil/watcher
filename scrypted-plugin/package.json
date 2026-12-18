@@ -1,6 +1,6 @@
 {
   "name": "@nphil/watcher",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Watcher: a camera intelligence layer. Knows who and what is on your cameras (wildlife and people) and learns from your corrections. Serves an authenticated API to Home Assistant.",
   "private": true,
   "scripts": {

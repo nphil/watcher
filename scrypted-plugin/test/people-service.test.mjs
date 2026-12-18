@@ -125,6 +125,25 @@ test('the alert choice decides once, when the visit is announced', async () => {
     assert.equal(wantsAlert('off', true), false);
 });
 
+test('an unknown-person alert needs a face that looked like nobody enrolled', async () => {
+    // No face seen at all: someone walked past with their back to the camera.
+    const noFace = await makeWorld({ engine: { async detect() { return []; }, async embed() { throw new Error('unused'); } }, people: { Isabel: 1 } });
+    noFace.service.setCamera('front_door', { alert: 'all' });
+    const unseen = await noFace.visit({ who: 1 });
+    assert.equal(unseen.reason, 'no_face');
+    assert.equal(unseen.notify, false);
+
+    // A face that scores just under the naming threshold is probably Isabel seen badly, not a stranger.
+    const world = await makeWorld({ engine: fakeEngine({ mixes: { 5: between(1, 6, 0.25), 7: between(1, 6, 0.1) } }), people: { Isabel: 1 } });
+    world.service.setCamera('front_door', { alert: 'all' });
+    const near = await world.visit({ who: 5 });
+    assert.equal(near.reason, 'no_match');
+    assert.equal(near.notify, false);
+    const stranger = await world.visit({ who: 7 });
+    assert.equal(stranger.reason, 'no_match');
+    assert.equal(stranger.notify, true);
+});
+
 test('teaching: name an unknown visit, keep a good face, then re-check the recent unnamed visits', async () => {
     const world = await makeWorld({ people: { Isabel: 1 } });
     const first = await world.visit({ who: 6 });

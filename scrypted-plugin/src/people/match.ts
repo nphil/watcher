@@ -64,6 +64,21 @@ export function decideFace(scores: readonly PersonScore[], settings: MatchSettin
     return { kind: 'named', personId: best.personId, score: best.score, second };
 }
 
+/**
+ * Whether an unnamed visit showed a stranger: a face good enough to compare that looked like nobody enrolled (best score under
+ * `below`). A visit with no usable face says nothing about who it was, and a face that scored close to someone enrolled is more
+ * likely that person seen badly than a stranger. `score` is null for a face that was never compared.
+ */
+export function sawStranger(faces: readonly { status: string; score: number | null }[], below: number): boolean {
+    let stranger = false;
+    for (const face of faces) {
+        if (face.score === null) continue;
+        if (face.status !== 'no_match' || face.score >= below) return false;
+        stranger = true;
+    }
+    return stranger;
+}
+
 /** What one picture of a visit came to. */
 export type FrameVerdict =
     | { kind: 'named'; personId: string; score: number }

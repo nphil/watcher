@@ -9,7 +9,7 @@ import { EMBEDDING_MODEL } from './faces';
 import type { DetectedFace } from './faces';
 import { colourSpread, cropImage, resizeBilinear } from './image';
 import type { PixelBox, RawImage } from './image';
-import { decideFace, decideVisit, scorePeople } from './match';
+import { decideFace, decideVisit, sawStranger, scorePeople } from './match';
 import type { FrameVerdict, PersonVectors } from './match';
 import { PeopleStore } from './store';
 import type { AlertChoice, CameraRow, FaceRow, FaceStatus, PeopleSettings, PersonRow, ReferenceRow, VisitPatch, VisitRow } from './store';
@@ -382,11 +382,13 @@ export class PeopleService {
         const people = this.store.referenceVectors(EMBEDDING_MODEL);
         const faces = this.store.listFaces(visitId).filter(face => face.status !== 'not_face');
         const verdicts: FrameVerdict[] = [];
+        const compared: { status: FaceStatus; score: number | null }[] = [];
         for (const face of faces) {
             const stored = this.store.faceEmbedding(face.id);
             if (!stored || stored.model !== EMBEDDING_MODEL) continue;
             const verdict = this.faceVerdict(face, stored.embedding, people, settings);
             this.store.setFaceVerdict(face.id, verdict);
+            compared.push(verdict);
             verdicts.push(verdict.status === 'named' ? { kind: 'named', personId: verdict.personId!, score: verdict.score! } : { kind: verdict.status as Exclude<FaceStatus, 'named' | 'not_face'> });
         }
         const pictures = new Set(faces.map(face => face.at)).size;
@@ -411,7 +413,9 @@ export class PeopleService {
             // The alert decision is made once, when the visit is first announced. Later changes are updates and never alert.
             if (!wasSettled) {
                 const camera = this.store.getCamera(visit.cameraKey);
-                next.notify = camera ? wantsAlert(camera.alert, personId !== null) : false;
+                // "Unknown person" is a claim too: it needs a face that looked like nobody, not just a person whose face was not seen.
+                const announce = personId !== null || sawStranger(compared, settings.strangerBelow);
+                next.notify = camera && announce ? wantsAlert(camera.alert, personId !== null) : false;
             }
         }
         if (settled && !wasSettled) next.settled = true;

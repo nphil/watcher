@@ -38,6 +38,8 @@ export interface PeopleSettings {
     /** A face must be at least this good to become a reference photo someone's future name rests on. Stricter. */
     minTeachScore: number;
     minTeachPx: number;
+    /** An unnamed visit alerts as an unknown person only if its faces all scored under this against everyone enrolled. */
+    strangerBelow: number;
     /** A visit ends after this long without a person detection. */
     idleEndMs: number;
     /** At most one picture of a visit is looked at every this often, and at most this many per visit. */
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: PeopleSettings = {
     minLargeNameScore: 0.5,
     minTeachScore: 0.6,
     minTeachPx: 56,
+    strangerBelow: 0.2,
     idleEndMs: 30_000,
     frameIntervalMs: 1_500,
     maxFramesPerVisit: 8,

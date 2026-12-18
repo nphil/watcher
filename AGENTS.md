@@ -78,7 +78,7 @@ Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief s
 whole-picture boxes), People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal or
 familiar-face push from Scrypted itself. People alerts go out from Home Assistant (automation "Watcher - Person at the door
 notification", which sends what the plugin marks `notify`; the two door cameras are set to All, the others Off).
-The plugin and the Home Assistant integration both run 2.0.1.
+The plugin runs 2.0.2 and the Home Assistant integration 2.0.1 (2.0.2 changed only the plugin, so it has no release tag).
 
 Second live check, 11-18 December (private report `docs/private/check-2026-12-18.md`):
 - Front Door zone: Scrypted now catches 27 of 29 people the camera itself saw (93 %, night 8 of 9), against 25 of 99 before.
@@ -103,7 +103,10 @@ Changed on 18 December after that check (2.0.1; the numbers behind each rule are
   detector score of 0.50; deleting a reference photo re-checks recent visits. Replayed on the 100 stored faces: no wrong name.
   Five reference photos the owner judged wrong or useless were removed (copies in `~/.cache/watcher-seed/removed-2026-12-18/`);
   two of them had been the cause of every "ambiguous" night face.
-- Not yet seen on new real events: the clear-sighting pass, the whole-picture hold, a People alert on the phone.
+- People alerts reached the phone the same day, and "Unknown person" came for an enrolled person whose face was not in view:
+  every unnamed visit had set `notify`. Plugin 2.0.2: an unnamed visit alerts only when it showed a stranger (a compared face,
+  all under `strangerBelow` 0.20). Replayed on the 63 unnamed door visits: 4 alert (clear faces of visitors) against 63.
+- Not yet seen on new real events: the clear-sighting pass, the whole-picture hold, the stranger rule.
 
 Waiting for the owner's decision (details in `docs/private/HANDOFF.md`):
 - Remove the parked old plugin, its data, the backups and the one-time migration code (not before 19 December).
