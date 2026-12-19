@@ -44,13 +44,13 @@ All sets passed at 2.0.2; 2.0.3 changed only the integration, and both Home Assi
   Scrypted's `/server/volume` is `/mnt/nvme/appdata/scrypted` and its `/NVR` is `/mnt/endurancessd/NVR` on the host.
 - **Integration:** installed through the Home Assistant Marketplace (what HACS became in 2026.11) as a custom repository
   `nphil/watcher`. A release is a version bump in `manifest.json`, `const.py` (`INTEGRATION_VERSION`) and the plugin's `package.json`,
-  a commit on `main`, and a GitHub release tagged `vX.Y.Z` (latest before the rename: `v1.7.0`; the rename is `v2.0.0`; latest `v2.0.1`; 2.0.3 is on `main`, not released yet). Home Assistant
+  a commit on `main`, and a GitHub release tagged `vX.Y.Z` (latest before the rename: `v1.7.0`; the rename is `v2.0.0`; latest `v2.0.3`). Home Assistant
   then offers the update; a restart loads it. `hacs.json` states the oldest Home Assistant (2026.12.0, the oldest it was tested on).
   The tools that moved a Kestrel 1.x install were removed in 2.0.3; they are in the tag `v2.0.1` (README "Upgrading from Kestrel").
 - **Audio service:** the bird-call preview service is its own repository, `nphil/watcher-audio` (checkout `/data/home/watcher-audio`,
   port 8787). It was `kestrel-audio` before its 0.4.0. From 2.0.3 the integration sends its key in `X-Watcher-Audio-Key`
   (`AUDIO_KEY_HEADER` in `const.py`), so Watcher 2.0.3+ needs watcher-audio 0.4.0+ and both are switched together
-  (see "State and open work": the live switch is still to do).
+  (both went live together on 19 December 2026).
 - **Panel change:** rebuild (`npm run build`), then the new bundle in `custom_components/watcher/frontend/` ships with the integration.
 - Work on a branch; merge to `main` with Nitin's go-ahead. Live changes (Scrypted, Home Assistant, containers) need
   his OK for each step, and a written plan for anything that moves data.
@@ -82,7 +82,7 @@ Live: Wildlife with the alert gate (`scrypted-plugin/src/alert-gate.ts`: brief s
 whole-picture boxes), People on the door cameras, a person-only Intersect zone on the Front Door camera, and no animal or
 familiar-face push from Scrypted itself. People alerts go out from Home Assistant (automation "Watcher - Person at the door
 notification", which sends what the plugin marks `notify`; the two door cameras are set to All, the others Off).
-The plugin runs 2.0.2 and the Home Assistant integration 2.0.1 (2.0.2 changed only the plugin, so it has no release tag).
+The plugin runs 2.0.2 and the Home Assistant integration 2.0.3 (2.0.2 changed only the plugin, so it has no release tag).
 
 Second live check, 11-18 December (private report `docs/private/check-2026-12-18.md`):
 - Front Door zone: Scrypted now catches 27 of 29 people the camera itself saw (93 %, night 8 of 9), against 25 of 99 before.
@@ -117,15 +117,13 @@ and the rename backup on the NAS were deleted (Watcher checked healthy before an
 removed from Home Assistant, the Home Assistant backup made before the rename was deleted, and the one-time migration code
 left the repository (2.0.3 on `main`).
 
-**Audio rename, half done.** The service's repository, code and image are renamed (`nphil/watcher-audio`, release 0.4.0),
-and `main` here (2.0.3) sends the new key header. Live, nothing has changed yet: the Unraid container is still `kestrel-audio`
-on the old image with app data `/mnt/nvme/appdata/kestrel-audio`, and Home Assistant runs integration 2.0.1, which sends the
-old header. They must switch together. The owner has said go; the switch waits for one Home Assistant restart shared with
-another project's update, which happens only while nobody is in bed. The switch, in order (exact commands
-in `docs/private/HANDOFF.md`): stop the old container; rename the app data dataset and `kestrel-audio.db*` to
-`watcher-audio.db*`; install the `watcher-audio` template with the live container's limits and start it; publish release
-`v2.0.3` here, install it in Home Assistant and restart Home Assistant; check a bird-call preview plays; remove the old
-container, template and image. Do not release `v2.0.3` or update Home Assistant before the new container runs.
+**Audio rename, done 19 December.** The bird-call preview service runs as the Unraid container `watcher-audio` (image
+`ghcr.io/nphil/watcher-audio:latest`, 0.4.0, port 8787, app data `/mnt/nvme/appdata/watcher-audio`, same memory, CPU and GPU
+settings as before; the key file was kept, so Home Assistant's saved key still works). Release `v2.0.3` is installed in Home
+Assistant and was loaded by one restart shared with another project. Checked after the restart: the service is healthy, it
+kept its 18,900 stored previews, Home Assistant's requests are accepted with the new header (new previews were made, none
+refused), and the old header is refused. The old container, its template, its image and the leftover dataset
+`kestrel-audio.deploy` were removed.
 
 Waiting for the owner: nothing.
 
@@ -147,5 +145,5 @@ The count is small; everything else says Watcher. Do not "finish the rename" wit
   (evaluation data only, see the top of this file).
 
 Gone since 19 December 2026: the parked plugin `@nphil/kestrel` and its data, the old clip folder, the rename backup on the
-NAS and the one-time migration code (last in the tag `v2.0.1`). The audio service's old name `kestrel-audio` lives on only in
-the running container until the switch described under "State and open work".
+NAS, the one-time migration code (last in the tag `v2.0.1`) and the audio service's old name `kestrel-audio` (container,
+image, app data and key header).
