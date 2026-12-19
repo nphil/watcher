@@ -1,6 +1,6 @@
-"""Bird-call previews through the optional kestrel-audio service.
+"""Bird-call previews through the optional watcher-audio service.
 
-BirdNET-Go keeps a 15 s recording for every detection. The kestrel-audio service finds the
+BirdNET-Go keeps a 15 s recording for every detection. The watcher-audio service finds the
 moment the model matched, makes it loud and, where a re-check proves it helps, cleans it up.
 This module is Home Assistant's side of that: it hands each heard recording to the service,
 remembers which previews are ready so payloads can point at them, tells open dashboards when
@@ -247,7 +247,7 @@ def _bounded_insert(store: OrderedDict[Any, Any], key: Any, value: Any = None) -
 
 
 class AudioPreviews:
-    """Home Assistant's connection to the kestrel-audio service (a no-op when not configured)."""
+    """Home Assistant's connection to the watcher-audio service (a no-op when not configured)."""
 
     def __init__(
         self,

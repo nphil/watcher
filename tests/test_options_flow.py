@@ -53,7 +53,7 @@ class OptionsFlowTests(unittest.IsolatedAsyncioTestCase):
             {"poll_timeout": 10, "audio_url": URL, "audio_key": KEY, "audio_backfill_days": 7, "xeno_canto_key": ""},
         )
         [stats] = self.session.calls_to("GET", f"{URL}/v1/stats")
-        self.assertEqual(stats["headers"], {"X-Kestrel-Audio-Key": KEY})
+        self.assertEqual(stats["headers"], {"X-Watcher-Audio-Key": KEY})
         [health] = self.session.calls_to("GET", f"{URL}/healthz")
         self.assertNotIn("headers", health, "the open health check never carries the key")
 

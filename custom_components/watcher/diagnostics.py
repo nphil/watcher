@@ -11,7 +11,7 @@ from homeassistant.helpers.redact import async_redact_data
 from .const import CONF_API_KEY, CONF_AUDIO_KEY, CONF_XENO_CANTO_KEY, DOMAIN
 from .coordinator import WatcherCoordinator
 
-TO_REDACT = {CONF_API_KEY, CONF_AUDIO_KEY, CONF_XENO_CANTO_KEY, "X-Watcher-Key", "X-Kestrel-Audio-Key", "authorization", "token"}
+TO_REDACT = {CONF_API_KEY, CONF_AUDIO_KEY, CONF_XENO_CANTO_KEY, "X-Watcher-Key", "X-Watcher-Audio-Key", "authorization", "token"}
 
 
 async def async_get_config_entry_diagnostics(

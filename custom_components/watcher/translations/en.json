@@ -8,10 +8,6 @@
           "url": "Plugin URL",
           "api_key": "Plugin key"
         }
-      },
-      "takeover": {
-        "title": "Move Kestrel to Watcher",
-        "description": "Kestrel is now called Watcher. This moves your Kestrel connection ({url}), its settings, devices and entities to Watcher; entity ids that start with kestrel_ now start with watcher_, and your history and customisations stay with the entities. Kestrel's entry is stopped and removed afterwards. The Watcher plugin in Scrypted must be running."
       }
     },
     "error": {

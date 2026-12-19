@@ -41,7 +41,6 @@ from .const import (
 )
 from .coordinator import WatcherCoordinator
 from .media import async_register_media_view
-from .migration import async_take_over_kestrel
 from .people_api import async_setup_people_api
 from .recording_retention import GUARD_INTERVAL, async_guard
 from .reference_photos import ReferencePhotos
@@ -80,7 +79,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: WatcherConfigEntry) -> bool:
     """Set up Watcher after verifying that the plugin is reachable."""
-    await async_take_over_kestrel(hass, entry)
     client = WatcherClient(
         async_get_clientsession(hass),
         entry.data[CONF_URL],

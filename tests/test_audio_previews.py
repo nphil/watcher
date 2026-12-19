@@ -192,7 +192,7 @@ class PayloadTests(AudioTestCase):
     async def test_the_key_goes_in_a_header_on_every_call_to_the_service(self) -> None:
         await self.previews.async_prefetch(call("h1", 360))
         kwargs = self.session.calls[0][2]
-        self.assertEqual(kwargs["headers"], {"X-Kestrel-Audio-Key": KEY})
+        self.assertEqual(kwargs["headers"], {"X-Watcher-Audio-Key": KEY})
         self.assertNotIn(KEY, self.session.calls[0][1])
 
     async def test_while_the_service_is_down_payloads_carry_originals_and_the_outage_is_logged_once(self) -> None:
@@ -235,7 +235,7 @@ class SubmissionTests(AudioTestCase):
             "detection_id": 360, "species": "Carolina Wren",
             "scientific": "Thryothorus ludovicianus", "camera": "Backyard Camera"})
         self.assertEqual(job["data"], b"OGGDATA")
-        self.assertEqual(job["headers"], {"X-Kestrel-Audio-Key": KEY, "Content-Type": "audio/ogg"})
+        self.assertEqual(job["headers"], {"X-Watcher-Audio-Key": KEY, "Content-Type": "audio/ogg"})
         self.assertEqual(self.previews.fields(360).state, "pending")
 
     async def test_without_a_known_scientific_name_the_job_still_goes_out(self) -> None:
@@ -717,7 +717,7 @@ class SpeciesListTests(AudioTestCase):
             {"source": "BirdNET-Go range filter", "updatedAt": "2026-10-03T21:30:39.895374856-04:00",
              "species": [{"scientific": "Strix varia", "common": "Barred Owl"}, {"scientific": "Cyanocitta cristata", "common": "Blue Jay"}]},
         )
-        self.assertEqual(put["headers"], {"X-Kestrel-Audio-Key": KEY, "Content-Type": "application/json"})
+        self.assertEqual(put["headers"], {"X-Watcher-Audio-Key": KEY, "Content-Type": "application/json"})
         self.assertEqual((await self.previews.async_diagnostics())["local_species"], {"count": 2, "matched": 2, "changed": True})
 
     async def test_an_unchanged_list_is_sent_once_a_changed_one_is_sent_again(self) -> None:
@@ -778,7 +778,7 @@ class SpeciesListTests(AudioTestCase):
 
 class DiagnosticsTests(AudioTestCase):
     async def test_diagnostics_show_the_service_stats_and_never_the_key(self) -> None:
-        self.session.route("GET", f"{URL}/v1/stats", FakeResponse(200, {"service": "kestrel-audio", "queue": {"depth": 2}}))
+        self.session.route("GET", f"{URL}/v1/stats", FakeResponse(200, {"service": "watcher-audio", "queue": {"depth": 2}}))
         diagnostics = await self.previews.async_diagnostics()
         self.assertEqual(diagnostics["stats"]["queue"]["depth"], 2)
         self.assertTrue(diagnostics["configured"])

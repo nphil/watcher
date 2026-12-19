@@ -125,7 +125,7 @@ class WatcherMediaView(HomeAssistantView):
             )
 
         if kind == "birdnet_preview":
-            # The kestrel-audio service's loudness-matched (and where it helps, cleaned) preview.
+            # The watcher-audio service's loudness-matched (and where it helps, cleaned) preview.
             previews = self._hass.data.get(DOMAIN, {}).get("audio")
             if previews is None or not previews.enabled or _detection_number(media_id) is None:
                 return web.Response(status=404, text="Media not found")

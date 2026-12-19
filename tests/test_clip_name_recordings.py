@@ -240,7 +240,7 @@ class LinkingTests(RecordingTestCase):
 
 
 class NoPreviewTests(RecordingTestCase):
-    """kestrel-audio is keyed by detection id: a call with none plays BirdNET-Go's original recording."""
+    """watcher-audio is keyed by detection id: a call with none plays BirdNET-Go's original recording."""
 
     async def test_such_a_call_plays_the_original_and_is_never_sent_to_the_audio_service(self) -> None:
         previews = audio_module.AudioPreviews(self.hass, AUDIO_SERVICE, "test-audio-key-0123456789")

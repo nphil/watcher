@@ -109,20 +109,9 @@ Watcher also recognises the people who come to the doors, beside Scrypted's own 
 
 ## Moving from the old `@nphil/kestrel` plugin
 
-The plugin was called Kestrel until 2.0.0. Scrypted treats `@nphil/watcher` as a new plugin with an empty data folder, so
-`scripts/migrate-from-kestrel.py` (Python 3, standard library only; run it on the Scrypted host) copies the old data over:
-
-- the database (`kestrel.sqlite` to `watcher.sqlite`), taken with SQLite's backup call so the old plugin can keep running.
-  Settings and the API key live in it, so Home Assistant keeps working with the key it already holds. The absolute file paths
-  stored in it (`/server/volume/plugins/@nphil/kestrel/files/kestrel/...` and `/NVR/kestrel/clips/...`) are rewritten;
-- `media/` (pictures and heard-call audio), `people/` if it exists, and the clip folder `<NVR>/kestrel/clips` to `<NVR>/watcher/clips`,
-  as hard links on the same disk (almost no extra space) and as copies otherwise.
-
-`--dry-run` shows what would happen. It never changes or deletes anything of the old plugin, refuses to overwrite an existing
-`watcher.sqlite` unless given `--replace-db` (the replaced file is kept beside it), and can be run again to top up files before
-the old plugin is switched off. Flags: `--volume`, `--nvr` (host folders behind `/server/volume` and `/NVR`) and
-`--container-volume`, `--container-nvr` (how the Scrypted container sees them). Test: `python3 -m unittest tests.test_migrate_scrypted`
-from the repository root. If the People data folder was moved with the `peopleDataDir` setting, that folder is not touched by the script.
+The plugin was called Kestrel until 2.0.0. Scrypted treats `@nphil/watcher` as a new plugin with an empty data folder. The script
+that copied the old plugin's database, pictures and clips across (`scripts/migrate-from-kestrel.py`) was removed in 2.0.3; it is in
+the tag `v2.0.1` for anyone still on 1.x (see the main README, "Upgrading from Kestrel").
 
 ## Local checks
 

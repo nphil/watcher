@@ -191,7 +191,7 @@ Details: [`audio-eval/results.md`](audio-eval/results.md).
    otherwise grow every nightly backup by several GB.
    Perch hears more than birds: mammals and frogs are kept (event types `mammal` /
    `other`), insects are ignored.
-   **Bird-call previews** (optional): run the `kestrel-audio` service on a machine
+   **Bird-call previews** (optional): run the [`watcher-audio`](https://github.com/nphil/watcher-audio) service on a machine
    with a GPU (or a few CPU cores), then enter its address and key under Settings →
    Devices & Services → Watcher → Configure. Each heard call is then played as the
    moment the model matched, made loud and, only where a re-check proves it helps,
@@ -300,36 +300,17 @@ re-run it if Scrypted reinstalls 0.0.52, and retire it once upstream ships a rel
 ## Upgrading from Kestrel (1.x)
 
 Watcher 2.0.0 is Kestrel under a new name, and Scrypted and Home Assistant treat a new name as a new thing, so nothing
-carries over by itself. Two one-time steps move everything; neither deletes anything of the old install.
+carries over by itself. The one-time tools that moved an install (a script that copies the Scrypted plugin's data, and a
+*Take over Kestrel* step in the Home Assistant setup) shipped in 2.0.0 to 2.0.2 and were removed in 2.0.3. To move a 1.x
+install, check out the tag [`v2.0.1`](https://github.com/nphil/watcher/tree/v2.0.1), follow its README section of the
+same name, and update to the current release afterwards.
 
-1. **Scrypted plugin.** Install `@nphil/watcher` next to the old `@nphil/kestrel` (it starts with an empty database and
-   a new key). Stop it (Scrypted's plugin page, or `kill` through the plugin service), then on the Scrypted host run
-   `python3 scrypted-plugin/scripts/migrate-from-kestrel.py --dry-run` and, if it looks right, the same with `--replace-db`
-   (the new plugin has already made a database of its own). It copies the database (history, settings, and the API key
-   Home Assistant already holds), the pictures and the clips (hard links where the disk is the same, so it costs almost no
-   space) and rewrites the file paths stored in the database; the old plugin is never changed. Start the new plugin again,
-   check that `health`, `species` and `visits` answer the same with `X-Watcher-Key` as they do for the old plugin with
-   `X-Kestrel-Key`, then park the old plugin by emptying its *Wildlife cameras* setting (its data stays, so you can switch
-   it back on).
-2. **Home Assistant.** The Marketplace cannot update Kestrel to Watcher in place: it refuses both the update and an
-   uninstall while a `kestrel` config entry exists (the domain changed). So:
-   1. Rename the entity ids from `kestrel_…` to `watcher_…` in *Settings > Entities* (Home Assistant moves the history
-      to the new id), or leave them and accept new ones.
-   2. Delete the Kestrel integration entry, uninstall Kestrel in the Marketplace, then install Watcher (version 2.0.0 or later)
-      from the same repository. No restart is needed for a new integration.
-   3. Add the *Watcher* integration: plugin address `…/endpoint/@nphil/watcher/public` and the same API key. Re-enter the
-      options (event wait, audio service address and key, Xeno-canto key) in its *Configure* dialog.
-   4. Change anything of yours that names `event.kestrel_…`, the `/kestrel/…` panel address or a `custom:kestrel-…` card.
+The bird-call preview service was renamed with 2.0.3 too: `kestrel-audio` is now
+[`watcher-audio`](https://github.com/nphil/watcher-audio) and its key header is `X-Watcher-Audio-Key`. Watcher 2.0.3 or
+later needs watcher-audio 0.4.0 or later, and the other way round; update both together.
 
-   If you install Watcher by copying `custom_components/watcher` (so the Kestrel entry still exists), adding *Watcher* offers
-   **Take over Kestrel** instead: one click moves the entities, device, saved data and cached recordings across, **keeping
-   every entity's registry id and settings** (area, name, hidden) and renaming `kestrel_…` to `watcher_…`. Watcher stops a
-   still-running Kestrel entry itself (it unloads it, it does not disable it), removes it, and retries if it will not stop.
-
-Some names intentionally still say `kestrel`: the separate audio service (`kestrel-audio`, header `X-Kestrel-Audio-Key`),
-the detector model id `kestrel_ens_c448` that Scrypted's ONNX plugin points at, the history in
-[`docs/detector-changes.md`](docs/detector-changes.md), and the American Kestrel (a bird). They are separate pieces with
-their own deployments; renaming them is a separate decision.
+A few names still say `kestrel`: the detector model id `kestrel_ens_c448` that Scrypted's ONNX plugin points at, the
+history in [`docs/detector-changes.md`](docs/detector-changes.md), and the American Kestrel (a bird).
 
 ## Privacy and footprint
 

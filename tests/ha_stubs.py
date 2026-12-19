@@ -336,7 +336,6 @@ def _install_stubs() -> None:
         async_sign_path=lambda hass, path, expiry, refresh_token_id=None: f"{path}?authSig=FAKE",
     )
     _module("homeassistant.helpers")
-    # Only the takeover from Kestrel (migration.py) uses the registries; tests/ha runs it for real.
     _module("homeassistant.helpers.device_registry")
     _module("homeassistant.helpers.entity_registry")
     _module("homeassistant.helpers.entity_platform", AddEntitiesCallback=type("AddEntitiesCallback", (), {}))

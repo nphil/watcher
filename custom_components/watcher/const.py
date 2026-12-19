@@ -10,7 +10,7 @@ CONF_AUDIO_URL = "audio_url"
 CONF_AUDIO_KEY = "audio_key"
 CONF_AUDIO_BACKFILL_DAYS = "audio_backfill_days"
 CONF_XENO_CANTO_KEY = "xeno_canto_key"
-AUDIO_KEY_HEADER = "X-Kestrel-Audio-Key"
+AUDIO_KEY_HEADER = "X-Watcher-Audio-Key"
 
 DEFAULT_URL = "http://192.168.1.69:11080/endpoint/@nphil/watcher/public"
 DEFAULT_POLL_TIMEOUT = 25
@@ -19,7 +19,7 @@ MAX_POLL_TIMEOUT = 25
 DEFAULT_AUDIO_BACKFILL_DAYS = 30
 MAX_AUDIO_BACKFILL_DAYS = 30  # BirdNET-Go and the audio service both keep recordings for 30 days
 
-INTEGRATION_VERSION = "2.0.1"
+INTEGRATION_VERSION = "2.0.3"
 STATIC_PATH = "/watcher-static"
 # People pictures and clips are served by the plugin's People routes (`people/media/<kind>/<id>`), not by `media/<kind>/<id>`.
 PEOPLE_MEDIA_KINDS = frozenset({"person_photo", "person_face", "person_ref", "person_camera", "person_clip"})

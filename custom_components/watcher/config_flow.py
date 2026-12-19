@@ -35,7 +35,6 @@ from .const import (
     MAX_POLL_TIMEOUT,
     MIN_POLL_TIMEOUT,
 )
-from .migration import new_plugin_url, old_entries
 from .reference_sounds import check_xeno_canto_key
 
 
@@ -47,8 +46,6 @@ class WatcherConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        if old_entries(self.hass):
-            return await self.async_step_takeover()
         errors: dict[str, str] = {}
         if user_input is not None:
             url = str(user_input[CONF_URL]).strip().rstrip("/")
@@ -81,34 +78,6 @@ class WatcherConfigFlow(ConfigFlow, domain=DOMAIN):
                     ),
                 }
             ),
-            errors=errors,
-        )
-
-    async def async_step_takeover(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Carry an existing Kestrel setup over: same connection and options; `async_setup_entry` moves the entities."""
-        old = old_entries(self.hass)[0]
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            url = new_plugin_url(str(old.data[CONF_URL]))
-            api_key = str(old.data[CONF_API_KEY])
-            await self.async_set_unique_id(old.unique_id)
-            self._abort_if_unique_id_configured()
-            client = WatcherClient(async_get_clientsession(self.hass), url, api_key)
-            try:
-                await client.async_get_cameras()
-            except WatcherApiError as err:
-                errors["base"] = "invalid_auth" if err.status == 401 else "cannot_connect"
-            else:
-                return self.async_create_entry(
-                    title="Watcher",
-                    data={CONF_URL: url, CONF_API_KEY: api_key},
-                    options=dict(old.options),
-                )
-        return self.async_show_form(
-            step_id="takeover",
-            description_placeholders={"url": new_plugin_url(str(old.data[CONF_URL]))},
             errors=errors,
         )
 
