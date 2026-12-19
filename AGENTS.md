@@ -114,21 +114,20 @@ Changed on 18 December after that check (2.0.1; the numbers behind each rule are
 
 Done on 19 December, one week after the move, with the owner's OK: the parked old plugin and its data, the old clip folder
 and the rename backup on the NAS were deleted (Watcher checked healthy before and after), two dead person entities were
-removed from Home Assistant, and the one-time migration code left the repository (2.0.3 on `main`).
+removed from Home Assistant, the Home Assistant backup made before the rename was deleted, and the one-time migration code
+left the repository (2.0.3 on `main`).
 
 **Audio rename, half done.** The service's repository, code and image are renamed (`nphil/watcher-audio`, release 0.4.0),
 and `main` here (2.0.3) sends the new key header. Live, nothing has changed yet: the Unraid container is still `kestrel-audio`
 on the old image with app data `/mnt/nvme/appdata/kestrel-audio`, and Home Assistant runs integration 2.0.1, which sends the
-old header. They must switch together, and the owner asked to hold until he says go. The switch, in order (exact commands
+old header. They must switch together. The owner has said go; the switch waits for one Home Assistant restart shared with
+another project's update, which happens only while nobody is in bed. The switch, in order (exact commands
 in `docs/private/HANDOFF.md`): stop the old container; rename the app data dataset and `kestrel-audio.db*` to
 `watcher-audio.db*`; install the `watcher-audio` template with the live container's limits and start it; publish release
 `v2.0.3` here, install it in Home Assistant and restart Home Assistant; check a bird-call preview plays; remove the old
 container, template and image. Do not release `v2.0.3` or update Home Assistant before the new container runs.
 
-Waiting for the owner (details in `docs/private/HANDOFF.md`):
-- His go for the audio switch above (it restarts Home Assistant).
-- Delete the Home Assistant backup "pre-watcher-rebrand" (1.2 GB) in Settings > System > Backups: the owner agreed, but the
-  Home Assistant tool refuses to delete backups for an agent, so it is a manual step.
+Waiting for the owner: nothing.
 
 Planned, in this order:
 1. Cheaper review: label the obvious visits automatically, ask only about uncertain ones, and extend review to people.
